@@ -1,0 +1,28 @@
+# Private references: thesis, IEEE-copyrighted paper, old notebook. Never commit or push.
+refs/
+
+# Data and derived artefacts (BC3 is public on Kaggle; download it, don't commit it)
+data/
+features/
+checkpoints/
+*.pt
+*.pth
+*.npy
+*.npz
+*.pdf
+
+# Images for Hafiz's eyes only (sample thumbnails, confused test images)
+docs/samples/
+results/private/
+
+# Credentials
+kaggle.json
+.env
+
+# Environment and tooling
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+*:Zone.Identifier

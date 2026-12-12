@@ -1,0 +1,45 @@
+# Shared defaults for every experiment. Experiment configs (reproduce.yaml,
+# binary.yaml, proxy3.yaml) override only the keys they change.
+
+paths:
+  data_root: data/BC3          # on Kaggle: /kaggle/input/bc3dataset/BC3
+  manifest: data/manifest.csv
+  splits_dir: data/splits
+  features_dir: features
+  checkpoints_dir: checkpoints
+  results_dir: results
+
+data:
+  image_size: 224
+  channels: 3
+  # ImageNet statistics, to match the pretrained weights
+  mean: [0.485, 0.456, 0.406]
+  std: [0.229, 0.224, 0.225]
+  split_version: v1_original   # v1_original = BC3 folders; v2_patient after the audit, if agreed
+
+seeds: [0, 1, 2]
+
+train:
+  batch_size: 32
+  optimizer: adamw
+  weight_decay: 1.0e-4
+  lr_backbone: 1.0e-4
+  lr_head: 1.0e-3
+  epochs: 30
+  early_stop_patience: 7       # epochs without a gain in val macro-F1
+  schedule: cosine
+  mixed_precision: true
+  num_workers: 2
+
+augment:                       # training images only
+  hflip: true
+  rotation_deg: 10
+  translate: 0.05              # fraction of width/height
+  scale: [0.95, 1.05]
+  brightness: 0.1
+  # no colour/hue jitter: colour encodes temperature
+
+eval:
+  main_metric: macro_f1        # on validation
+  bootstrap_draws: 1000
+  bootstrap_ci: 0.95

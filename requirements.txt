@@ -1,0 +1,15 @@
+# Unpinned on purpose; exact installed versions are in requirements.lock.txt
+torch
+torchvision
+timm
+xgboost
+scikit-learn
+numpy
+pandas
+pillow
+pyyaml
+matplotlib
+tqdm
+pytest
+kaggle
+imagehash
