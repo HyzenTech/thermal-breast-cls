@@ -3,6 +3,10 @@
 
 paths:
   data_root: data/BC3          # on Kaggle: /kaggle/input/bc3dataset/BC3
+  # DMR raw temperature files on Hafiz's external drive. READ-ONLY: never write there.
+  raw_root: "/path/to/DMR/raw"
+  raw_txt_dir: data/raw_txt
+  rendered_dir: data/rendered
   manifest: data/manifest.csv
   splits_dir: data/splits
   features_dir: features
