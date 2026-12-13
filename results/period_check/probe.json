@@ -1,0 +1,20 @@
+{
+ "Sick: numbers below vs above the Sick median": {
+  "cut": 268.0,
+  "patients": [
+   28,
+   29
+  ],
+  "AUC, CNN features, full image": 0.6859605911330049,
+  "AUC, 6 temperature numbers": 0.5135467980295567
+ },
+ "Healthy: numbers below vs from 190": {
+  "cut": 190,
+  "patients": [
+   33,
+   5
+  ],
+  "AUC, CNN features, full image": 0.7393939393939395,
+  "AUC, 6 temperature numbers": 0.896969696969697
+ }
+}

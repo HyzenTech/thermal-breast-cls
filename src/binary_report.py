@@ -157,7 +157,8 @@ def write_report(cfg) -> None:
       "of the two late Healthy patients held out, 272 is called Sick by every model, while 243 (validation) is "
       "called Healthy. The image source is not the cause: patient 7 has images from both the drive's `.txt` files "
       "and DMR-IR, and both kinds are called Healthy. A cleaner test needs more late-period Healthy patients, or "
-      "DMR's recording dates, which this project does not have yet.\n")
+      "DMR's recording dates, which this project does not have yet. Follow-up: `results/period_check.md` "
+      "(the cross-validation there supports the concern and proposes a fix).\n")
     w("Not directly comparable with Phase 2: different labels (2 classes, DMR's own), different images (redrawn, "
       "no palette) and a different, patient-level split.\n")
 
