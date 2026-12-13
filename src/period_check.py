@@ -24,6 +24,11 @@ from src.data import load_images, load_table, norm_stats, read_manifest
 from src.utils import REPO_ROOT, load_config, set_seed
 
 LATE = 150            # Healthy patients numbered >= 150 are the late ones (v2: 236, 243, 244, 272, 276)
+
+
+def late_cut(cfg) -> int:
+    """Early/late split for Healthy patients: 150 unless the config says otherwise (v4 has none below 150)."""
+    return int(cfg.get("period", {}).get("late_cut", LATE))
 OUT_ROOT = REPO_ROOT / "results" / "period_check"
 
 
@@ -72,7 +77,7 @@ def probe(cfg) -> dict:
     for variant, xi in [("full image", x)]:
         feats = _pooled(xi, mean, std, device)
         for cls, cut, name in [("Sick", None, "Sick: numbers below vs above the Sick median"),
-                               ("Healthy", LATE, f"Healthy: numbers below vs from {LATE}")]:
+                               ("Healthy", late_cut(cfg), f"Healthy: numbers below vs from {late_cut(cfg)}")]:
             sel = (df.label2 == cls).values
             pid = df.patient_id.values[sel]
             c = cut if cut is not None else float(np.median(np.unique(pid)))

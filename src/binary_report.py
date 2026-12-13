@@ -143,8 +143,10 @@ def write_report(cfg) -> None:
         w("")
 
     w("## By recording period\n")
+    from src.period_check import late_cut
+    cut = late_cut(cfg)
     w("Test images, mean over seeds. Patient numbers stand in for recording order. *Early Healthy* = numbered "
-      "below 150, *late Healthy* = 150 or above. *Overlap* = patients numbered 150–300, where both classes were "
+      f"below {cut}, *late Healthy* = {cut} or above. *Overlap* = patients numbered 150–300, where both classes were "
       "recorded, so the period cannot separate them.\n")
     rows = []
     for model, short, _ in MODELS:
@@ -156,14 +158,14 @@ def write_report(cfg) -> None:
             pr = pd.read_csv(REPO_ROOT / cfg["paths"]["results_dir"] / "predictions" /
                              f"{cfg['experiment']}_{model}_seed{s}_Testing.csv")
             h = pr[pr.true == "Healthy"]
-            acc["early"].append((h[h.patient_id < 150].pred == "Healthy").mean())
-            acc["late"].append((h[h.patient_id >= 150].pred == "Healthy").mean() if (h.patient_id >= 150).any()
+            acc["early"].append((h[h.patient_id < cut].pred == "Healthy").mean())
+            acc["late"].append((h[h.patient_id >= cut].pred == "Healthy").mean() if (h.patient_id >= cut).any()
                                else np.nan)
             acc["sick"].append((pr[pr.true == "Sick"].pred == "Sick").mean())
             o = pr[pr.patient_id.between(150, 300)]
             from sklearn.metrics import f1_score
             acc["overlap"].append(f1_score(o.true, o.pred, average="macro") if o.true.nunique() == 2 else np.nan)
-            acc["n"] = (int(h[h.patient_id < 150].patient_id.nunique()), int(h[h.patient_id >= 150].patient_id.nunique()),
+            acc["n"] = (int(h[h.patient_id < cut].patient_id.nunique()), int(h[h.patient_id >= cut].patient_id.nunique()),
                         int(o[o.true == "Healthy"].patient_id.nunique()), int(o[o.true == "Sick"].patient_id.nunique()))
         f = lambda v: "n/a" if np.all(np.isnan(v)) else f"{np.nanmean(v):.3f}"  # noqa: E731
         rows.append([short, f(acc["early"]), f(acc["late"]), f(acc["sick"]), f(acc["overlap"])])
@@ -175,6 +177,8 @@ def write_report(cfg) -> None:
     w("")
     if cfg["experiment"] == "binary_v3":
         _reading_v3(w, runs, rows)
+    if cfg["experiment"] == "binary_v4":
+        _reading_v4(w, runs)
     if cfg["experiment"] != "binary":
         (REPO_ROOT / cfg["paths"]["results_dir"] / f"{cfg['experiment']}.md").write_text("\n".join(L) + "\n")
         print("wrote", REPO_ROOT / cfg["paths"]["results_dir"] / f"{cfg['experiment']}.md")
@@ -236,3 +240,35 @@ def _reading_v3(w, runs, period_rows) -> None:
     w("- **Early Healthy patients are still always right** for every CNN, late ones far less often. The setup of "
       "the early recordings remains a shortcut, because DMR has no early Sick patients (`results/period_check_v3.md`).")
     w("- The v2 conclusion that fine-tuning (B1) beats the old method (B0) does not hold on v3.\n")
+
+
+def _reading_v4(w, runs) -> None:
+    """Reading of the v4 results, next to v2 and v3 (numbers from runs.csv)."""
+    mean = lambda r, part, key: float(np.mean([m[part][key] for m in r.m]))  # noqa: E731
+    exps = {"v2": load_runs("binary"), "v3": load_runs("binary_v3"), "v4": runs}
+    w("## v2, v3 and v4 side by side\n")
+    w("Test macro-F1, mean over seeds (test AUC in brackets):\n")
+    rows = []
+    for model, short, _ in MODELS:
+        cells = []
+        for r in exps.values():
+            g = r[r.model == model]
+            cells.append(f"{mean(g, 'test', 'macro_f1'):.2f} ({mean(g, 'test', 'auc'):.2f})" if len(g) else "–")
+        rows.append([short, *cells])
+    w(md_table(rows, ["model", "v2: 2024 subset", "v3: + late Healthy", "v4: patients 150–300 only"]))
+    g = {m: runs[runs.model == m] for m, _, _ in MODELS}
+    b0, b1 = g["b0_resnet50flat_xgb"], g["b1_resnet50"]
+    ci = lambda r: (min(m["test"]["macro_f1_ci95"][0] for m in r.m), max(m["test"]["macro_f1_ci95"][1] for m in r.m))  # noqa: E731
+    w("\n## Reading the results\n")
+    w(f"- **With the period mostly removed, Healthy vs Sick is still learnable, but moderately.** The best model "
+      f"reaches test macro-F1 {mean(b0, 'test', 'macro_f1'):.2f}, against {mean(g['stats_logreg'], 'test', 'macro_f1'):.2f} "
+      "for overall temperature alone.")
+    w(f"- **B0 (the 2024 method) leads here, but not clearly.** B0 {mean(b0, 'test', 'macro_f1'):.2f}, B1 "
+      f"{mean(b1, 'test', 'macro_f1'):.2f}; the patient-level intervals overlap almost entirely (B0 "
+      f"{ci(b0)[0]:.2f}–{ci(b0)[1]:.2f}, B1 {ci(b1)[0]:.2f}–{ci(b1)[1]:.2f} across seeds), with 18 test patients.")
+    w(f"- **B0 misses Sick patients.** Specificity {mean(b0, 'test', 'specificity'):.2f}, sensitivity "
+      f"{mean(b0, 'test', 'sensitivity'):.2f}: it calls about half the Sick images Healthy. For screening that is the "
+      "wrong way round; a threshold chosen on validation (PLAN, Phase 3 step 6) could trade some specificity back; not tried here.")
+    w("- **The period is reduced, not gone** (`results/period_check_v4.md`): within 150–300, Sick patients are "
+      "still mostly numbered 250–300 and Healthy ones 150–250, and the two Healthy patients numbered above 250 are "
+      "still called Sick.\n")

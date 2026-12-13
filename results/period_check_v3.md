@@ -17,7 +17,7 @@ Held out, late-numbered Healthy patients are called Sick in 11 of 60 cases and e
 | (250, 300] | 2 | 24 | 2 | 25 |
 | (300, 430] | 0 | 16 | 0 | 57 |
 
-This subset (v2) has 93 Healthy and 57 Sick patients; DMR-IR as a whole has 171 and 97. Healthy patients numbered 150 or above: 60 here, 62 in DMR-IR. The 2024 subset took its Healthy patients almost only from the first 50.
+This subset (v3) has 93 Healthy and 57 Sick patients; DMR-IR as a whole has 171 and 97. Healthy patients numbered 150 or above: 60 here, 62 in DMR-IR.
 
 ## 2. The setup changed with the patient number
 
@@ -135,4 +135,6 @@ The probe measures whether the *images* show the period; it should stay about th
 1. **Late-only data (`v4`): keep only patients numbered 150 or above.** Then Healthy and Sick come from the same period and the setup cannot tell them apart. 60 Healthy and 56 Sick patients remain (the 33 early Healthy patients and Sick patient 138 go). Smaller, but the cleanest test of whether the images show disease.
 2. **Keep v3, headline the overlap score.** Train on everything, but report macro-F1 on test patients numbered 150–300 as the main number (`results/binary_v3.md`, *By recording period*).
 3. Phase 4 (proxy Benign vs Malignant) should get the same check. Those patients overlap in number (median Benign 264, Malignant 274), but Malignant reaches higher (upper quartile 344 against 279), so the period could help there too.
+
+*Update: option 1 is done as `v4_late`, with the range cut to 150–300 (`results/period_check_v4.md`).*
 

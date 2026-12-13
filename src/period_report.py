@@ -9,7 +9,7 @@ import pandas as pd
 from scipy.stats import fisher_exact, spearmanr
 
 from src.binary_report import md_table
-from src.period_check import LATE, out_dir
+from src.period_check import LATE, late_cut, out_dir
 from src.data import read_manifest
 from src.utils import REPO_ROOT, load_config
 
@@ -20,6 +20,7 @@ def write_report(cfg) -> None:
     split = pd.read_csv(REPO_ROOT / cfg["paths"]["splits_dir"] / f"{cfg['data']['split_version']}.csv")
     sv = cfg["data"]["split_version"]
     is_v2 = sv == "v2_patient"
+    cut = late_cut(cfg)
     man = read_manifest(cfg, ["path", *STATS])
     d = split.merge(man, on="path")
     pat = d.groupby("patient_id").agg(label=("label2", "first"), **{s: (s, "mean") for s in STATS}).reset_index()
@@ -28,7 +29,7 @@ def write_report(cfg) -> None:
     cv = pd.read_csv(out_dir(cfg) / "cv.csv")
     cvp = cv.groupby("patient_id").agg(label=("label2", "first"), split=("split", "first"),
                                        sick_share=("p_sick", lambda v: float((v >= 0.5).mean()))).reset_index()
-    cvp["late"] = cvp.patient_id >= LATE
+    cvp["late"] = cvp.patient_id >= cut
     h = cvp[cvp.label == "Healthy"]
     late_bad, late_n = int((h[h.late].sick_share > 0.5).sum()), int(h.late.sum())
     early_bad, early_n = int((h[~h.late].sick_share > 0.5).sum()), int((~h.late).sum())
@@ -61,12 +62,12 @@ def write_report(cfg) -> None:
                  int(t2.loc[b, "Sick"])] for b in t1.index],
                ["patient number", "this subset: Healthy", "this subset: Sick", "all DMR-IR: Healthy",
                 "all DMR-IR: Sick"]))
-    w(f"\nThis subset (v2) has {int((pat.label == 'Healthy').sum())} Healthy and {int((pat.label == 'Sick').sum())} "
+    w(f"\nThis subset ({sv.split('_')[0]}) has {int((pat.label == 'Healthy').sum())} Healthy and {int((pat.label == 'Sick').sum())} "
       f"Sick patients; DMR-IR as a whole has {int((dm.label2 == 'Healthy').sum())} and "
-      f"{int((dm.label2 == 'Sick').sum())}. Healthy patients numbered {LATE} or above: "
-      f"{int(((pat.label == 'Healthy') & (pat.patient_id >= LATE)).sum())} here, "
-      f"{int(((dm.label2 == 'Healthy') & (dm.patient_id >= LATE)).sum())} in DMR-IR. The 2024 subset took its "
-      "Healthy patients almost only from the first 50.\n")
+      f"{int((dm.label2 == 'Sick').sum())}. Healthy patients numbered {cut} or above: "
+      f"{int(((pat.label == 'Healthy') & (pat.patient_id >= cut)).sum())} here, "
+      f"{int(((dm.label2 == 'Healthy') & (dm.patient_id >= cut)).sum())} in DMR-IR." +
+      (" The 2024 subset took its Healthy patients almost only from the first 50.\n" if is_v2 else "\n"))
 
     w("## 2. The setup changed with the patient number\n")
     w("Rank correlation (Spearman) between patient number and per-patient image statistics, **within** each class "
@@ -99,9 +100,9 @@ def write_report(cfg) -> None:
     w("The B1 recipe (fine-tuned ResNet50, 8 epochs, seed 0) in 5 patient-grouped folds over all "
       f"{len(cvp)} {sv} patients, so that every patient, including all {late_n} late Healthy ones, is scored once while held out. This pools train, "
       "validation and test: it is a diagnostic, not a replacement for the Phase 3 numbers.\n")
-    rows = [["Healthy, numbered below " + str(LATE), early_n, early_bad,
+    rows = [["Healthy, numbered below " + str(cut), early_n, early_bad,
              f"{h[~h.late].sick_share.mean():.2f}"],
-            [f"Healthy, numbered {LATE} or above", late_n, late_bad, f"{h[h.late].sick_share.mean():.2f}"]]
+            [f"Healthy, numbered {cut} or above", late_n, late_bad, f"{h[h.late].sick_share.mean():.2f}"]]
     w(md_table(rows, ["patients", "n", "called Sick (most images)", "mean share of images called Sick"]))
     w("\nLate Healthy patients one by one:\n")
     w(md_table([[int(r.patient_id), r.split, f"{r.sick_share:.2f}"] for _, r in h[h.late].iterrows()],
@@ -110,8 +111,12 @@ def write_report(cfg) -> None:
     w(("\nThe two late Healthy patients called right (243, 244) are the two that look like the early setup. "
        if is_v2 else "\n") + f"Sick patients called Healthy: {int((s.sick_share < 0.5).sum())} of {len(s)}.\n")
     name = "period_check.md" if is_v2 else f"period_check_{sv.split('_')[0]}.md"
-    if not is_v2:
+    if sv == "v3_period":
         _compare_v2(w, h, probe, late_bad, late_n, early_bad, early_n, s)
+        w("*Update: option 1 is done as `v4_late`, with the range cut to 150–300 (`results/period_check_v4.md`).*\n")
+    elif not is_v2:
+        _later_split(w, cfg, cvp, probe)
+    if not is_v2:
         (REPO_ROOT / "results" / name).write_text("\n".join(L) + "\n")
         print("wrote", REPO_ROOT / "results" / name)
         return
@@ -196,3 +201,37 @@ def _compare_v2(w, h, probe, late_bad, late_n, early_bad, early_n, sick) -> None
       f"Benign {q.loc['Benign', 0.5]:.0f}, Malignant {q.loc['Malignant', 0.5]:.0f}), but Malignant reaches higher "
       f"(upper quartile {q.loc['Malignant', 0.75]:.0f} against {q.loc['Benign', 0.75]:.0f}), so the period could "
       "help there too.\n")
+
+
+def _later_split(w, cfg, cvp, probe) -> None:
+    """For splits after v3: held-out errors by patient-number band, next to v2 and v3."""
+    bands = [150, 200, 250, 301]
+    def by_band(c):
+        c = c.assign(band=pd.cut(c.patient_id, bands, right=False),
+                     wrong=(c.sick_share > .5) != (c.label == "Sick"))
+        g = c.groupby(["band", "label"], observed=False).wrong.agg(["sum", "size"])
+        return pd.Series({k: (f"{int(r['sum'])} of {int(r['size'])}" if r["size"] else "–") for k, r in g.iterrows()})
+    cols = {}
+    for name, c in [("v2", "binary"), ("v3", "binary_v3")]:
+        cv = pd.read_csv(out_dir(load_config(c)) / "cv.csv")
+        cols[name] = by_band(cv.groupby("patient_id").agg(
+            label=("label2", "first"), sick_share=("p_sick", lambda v: float((v >= .5).mean()))).reset_index())
+    cols["this split"] = by_band(cvp)
+    w("## Held-out errors by patient number\n")
+    w("Patients called wrong (most of their images) in the cross-validation, by number band, for the patients "
+      "numbered 150–300 that all three splits can score:\n")
+    idx = cols["this split"].index
+    w(md_table([[str(b), lab, *(cols[k].get((b, lab), "–") for k in cols)] for b, lab in idx],
+               ["patient number", "class", "v2", "v3", "this split"]))
+    w("")
+    w("## What v4 shows\n")
+    w("- **The early/late gap among Healthy patients is smaller and no longer significant** (Fisher p in the "
+      "short answer), but it points the same way: later Healthy patients are called Sick more often.")
+    w(f"- **The images still show the period within 150–300.** The probe tells earlier from later Sick patients "
+      f"with AUC {list(probe.values())[0]['AUC, CNN features, full image']:.2f}. Sick patients are mostly numbered "
+      "250–300 and Healthy ones 150–250; the only two Healthy patients above 250 (272, 276) are called Sick in every "
+      "split. No range of DMR patient numbers has both classes in balance, so this is as far as selecting patients "
+      "can go.")
+    w("- **What would go further** (not done): weight training images so that Healthy and Sick have the same "
+      "patient-number distribution, or crop to the breast region to hide the marker and framing. Both are "
+      "experiments of their own; neither needs new data.\n")

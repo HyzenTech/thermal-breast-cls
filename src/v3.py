@@ -2,6 +2,7 @@
 
     python -m src.v3 render     # frontal TIFFs of the added patients -> data/rendered, data/manifest_v3_extra.csv
     python -m src.v3 split      # data/splits/v3_period.csv
+    python -m src.v3 split4     # data/splits/v4_late.csv: v3 patients numbered 150-300 only
 
 In v2, Healthy patients are almost all numbered 1-50 and Sick ones 138-389, and the recording setup
 changed over that range, so a model could learn the period. v3 adds the DMR-IR Healthy patients
@@ -94,15 +95,31 @@ def build_split(cfg) -> pd.DataFrame:
     return v3
 
 
+V4_RANGE = (150, 300)   # Healthy patients end at 276; above 300 every patient is Sick (and from 312 on the
+                        # raw files have another format, docs/data_audit.md), so that range is cut too
+
+
+def build_v4(cfg) -> pd.DataFrame:
+    """v3 restricted to patients numbered 150-300, each keeping its v3 split: early Healthy patients (1-50)
+    and the Sick-only top range go, so far less of the recording period separates the classes."""
+    v3 = pd.read_csv(REPO_ROOT / cfg["paths"]["splits_dir"] / "v3_period.csv")
+    v4 = v3[v3.patient_id.between(*V4_RANGE)].reset_index(drop=True)
+    v4.to_csv(REPO_ROOT / cfg["paths"]["splits_dir"] / "v4_late.csv", index=False)
+    print(v4.groupby(["split", "label2"]).agg(images=("path", "size"), patients=("patient_id", "nunique")))
+    return v4
+
+
 def main() -> None:
     from src.utils import load_config
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["render", "split"])
+    ap.add_argument("cmd", choices=["render", "split", "split4"])
     args = ap.parse_args()
     if args.cmd == "render":
         render_added()
-    else:
+    elif args.cmd == "split":
         build_split(load_config())
+    else:
+        build_v4(load_config())
 
 
 if __name__ == "__main__":
