@@ -55,3 +55,9 @@ eval:
   main_metric: macro_f1        # on validation
   bootstrap_draws: 1000
   bootstrap_ci: 0.95
+
+# Phase 1b fixed temperature scale: 0.5th-99.5th percentiles of all v2 training
+# temperatures (19.45-34.65 °C over 1281 images), rounded outward.
+render:
+  temp_min: 19.0
+  temp_max: 35.0

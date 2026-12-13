@@ -257,13 +257,13 @@ Two file formats, both 480 rows × 640 values (rows = image height):
 
 Each BC3 file name gives the patient and image number (`138(5)txt.png` → `138 (5).txt`; `330_ (7)txt.png` → `330_ (7).txt`). `pasien_<id>_Healthy_<n>` is `<id> (<n>).txt` for n ≥ 1, and n = 0 is `<id> (21).txt` (found by content). Every name match is then checked by content: normalised mutual information (NMI) between the PNG's colours and the grid's temperatures, which works whatever the palette. A match needs NMI ≥ 0.5 and a grid that passes the checks above.
 
-| label3 | raw | fallback | fallback % |
+| label3 | drive .txt | DMR-IR | fallback |
 | --- | --- | --- | --- |
-| Healthy | 70 | 544 | 88.6 |
-| Benign | 614 | 0 | 0.0 |
-| Malignant | 614 | 0 | 0.0 |
+| Healthy | 70 | 543 | 1 |
+| Benign | 614 | 0 | 0 |
+| Malignant | 614 | 0 | 0 |
 
-**1298 of 1842 BC3 images (70.5%) have a matching raw grid; 544 (29.5%) do not.**
+**1298 of 1842 BC3 images (70.5%) have a matching `.txt` grid on the drive; 544 (29.5%) do not**, above the 5% stop line in PLAN.md (step 6), so Phase 1b stopped there on Dec 13. A read-only search of the whole drive found no `.txt` files for the missing Healthy patients, and DMR's own site could not be logged into. The `DMR-IR` column is the second source, described in *Second raw source: DMR-IR* below.
 
 Content check on the matched images: median NMI 0.64 (min 0.58); the name-matched grid is the best-scoring grid of that patient for 1179 of 1298. Consecutive frames of one sequence look alike, so a neighbouring frame scoring slightly higher is not a mismatch by itself.
 
@@ -282,7 +282,7 @@ The offsets are mostly constant within a sequence (for example 386 and 389: n �
 
 Images matching more than one raw file: 0.
 
-BC3 patients with **no raw grid at all**:
+BC3 patients with **no `.txt` grid on the drive**:
 
 - Healthy: 33 patients, 521 images: 1, 5–6, 8–10, 12–13, 16–24, 26, 28, 30–32, 34–38, 40–41, 236, 243–244, 276
 - Benign: 0 patients, 0 images
@@ -323,7 +323,7 @@ Each check image shows the BC3 PNG (left) next to a plain grayscale render of it
 
 For the 49 jet PNGs that have a matched grid (patients 2, 4, 7, 15), temperature against position on the jet scale is a straight line (median correlation 0.999), and the two ends of the colour scale sit at the grid's own coldest and hottest values (median gaps 0.02 °C and 0.03 °C). So each jet PNG was scaled to **its own minimum and maximum**; the °C range behind any jet PNG without a raw file is unknown.
 
-This matters for the fallback (PLAN step 13). A fallback image can only be turned back into 0–1 *per image*, never onto the fixed °C scale the raw images use. Because the fallback images are nearly all Healthy, "scaled per image" would become the new Healthy-vs-Sick clue: the same problem as the palette, in another form.
+This matters for the fallback (PLAN step 13). A fallback image can only be turned back into 0–1 *per image*, never onto the fixed °C scale. With 544 Healthy images on the fallback, "scaled per image" would have become the new Healthy-vs-Sick clue, which is why a second raw source was found instead (below); one image still uses the fallback.
 
 ### The v2 patient split
 
@@ -337,12 +337,67 @@ Built with `python -m src.split`: the 34 exact duplicates dropped (listed in `da
 
 Test patients (images): Healthy 7 (21), 12 (21), 18 (1), 31 (21), 272 (21); Benign 241 (21), 275 (15), 278 (21), 281 (21), 283 (18); Malignant 192 (20), 330 (42), 361 (21). The leakage checks pass on it (`tests/test_split.py`). If Hafiz drops or adds patients after this section, the split is rebuilt.
 
-### Status: stopped before copying
+### Second raw source: DMR-IR
 
-29.5% of images are unmatched, above the 5% stop line in PLAN.md (Phase 1b step 6), and all of them are Healthy. Nothing has been copied from the drive, no temperature scale has been chosen and nothing has been rendered. Hafiz decides the next step:
+[DMR-IR](https://huggingface.co/datasets/SemilleroCV/DMR-IR) (Hugging Face, revision `0d7d937bb4`) stores DMR's temperature matrices as 640 × 480 float32 TIFFs in °C, keyed by the same DMR patient numbers as BC3. 91 of the 95 BC3 patients are in it, including all 33 Healthy patients with no `.txt` on the drive (absent: 138, 275, 280 Benign and 198 Malignant, all of which have `.txt` files). Its `benign`/`malignant` labels are DMR's Healthy/Sick: all 38 BC3 Healthy patients are `benign`, all 53 BC3 Sick patients `malignant`.
 
-1. **Find the missing Healthy `.txt` files** (recommended). `Healthy/fullset_healthy/` holds 3,427 jet PNGs named `pasien_<id>_Healthy_<n>.txt.png`, so `.txt` files for those patients existed when they were drawn; they may be elsewhere on the drive or in the original DMR download, or can be downloaded again from DMR by patient ID. Then rerun `python -m src.raw_index` and continue Phase 1b unchanged.
-2. **Keep only patients with raw files.** Healthy would shrink to 5 patients: too few for a split.
-3. **Fallback for the unmatched Healthy images, and draw *every* image per-image min–max**, raw ones included, so that both sources are scaled the same way. This removes the scaling clue but loses absolute temperature, against PLAN step 11, and the fallback images keep the jet PNG's 253 grey levels, a fainter clue that the shortcut checks would have to rule out.
+**No licence is given for DMR-IR.** Its TIFFs are cached only in `data/dmrir/` (git-ignored) and nothing from it is published, uploaded (including to Kaggle) or committed. Only the parquet row groups holding the needed patients were read (44 patients, 987 TIFFs, `python -m src.dmrir fetch`).
+
+**Matching.** BC3 images were matched to their patient's TIFFs by content, the same way as the second pass above: NMI between PNG colours and temperatures, one-to-one by the Hungarian algorithm, NMI ≥ 0.5. 543 images matched (median NMI 0.66, lowest 0.61), all frontal views (32 static, 511 dynamic).
+
+Still without any grid: 1 image(s): `pasien_30_Healthy_15.txt.png`. For patient 30, BC3 has 21 frontal frames and DMR-IR 20: BC3 frame 15 sits between frames 14 and 16 (TIFFs 019 and 020) and has no TIFF. It uses the PLAN step 13 fallback: its jet PNG turned back into 0–1, which is scaled per image, not on the °C scale. One Healthy image out of 1,842; dropping it instead is Hafiz's call.
+
+**Eye check** (BC3 PNG next to its TIFF, `docs/samples/match_dmrir/`, for Hafiz only; each patient's weakest match):
+
+| class | patient | BC3 file | DMR-IR file | NMI | check image |
+| --- | --- | --- | --- | --- | --- |
+| Healthy | 13 | `pasien_13_Healthy_1.txt.png` | DMR-IR frame | 0.643 | `dmrir_p13_pasien_13_Healthy_1.txt.jpg` |
+| Healthy | 16 | `pasien_16_Healthy_1.txt.png` | DMR-IR frame | 0.644 | `dmrir_p16_pasien_16_Healthy_1.txt.jpg` |
+| Healthy | 22 | `pasien_22_Healthy_0.txt.png` | DMR-IR frame | 0.66 | `dmrir_p22_pasien_22_Healthy_0.txt.jpg` |
+| Healthy | 28 | `pasien_28_Healthy_1.txt.png` | DMR-IR frame | 0.67 | `dmrir_p28_pasien_28_Healthy_1.txt.jpg` |
+| Healthy | 36 | `pasien_36_Healthy_16.txt.png` | DMR-IR frame | 0.649 | `dmrir_p36_pasien_36_Healthy_16.txt.jpg` |
+
+**Verdict:** body outline, pose, the square marker and vessel patterns agree in all 5 (checked by Claude Code on Dec 13).
+
+### Do the two sources agree?
+
+Mixing sources is safe only if the values are the same; otherwise the source itself (almost all DMR-IR images are Healthy) becomes a clue. For 11 patients with both (Healthy 2, 4, 7, 15, 272; Benign 204, 209, 322; Malignant 320, 330, 342), every BC3 image was matched to a drive `.txt` and, independently, to a TIFF. Both were rounded to 0.01 °C and compared pixel by pixel. **152 of 152 images are identical**; the largest difference anywhere is 0.0000 °C.
+
+### Two file formats, one precision
+
+Drive files of patients ≤ 287 (every Healthy patient) have 2 decimals; patients ≥ 312 (Sick only) have 5. Left as they are, finer value steps would mark Sick images. Every grid, from either source, is rounded to 0.01 °C before rendering (`src/render.py`, tested in `tests/test_render.py`).
+
+### Fixed temperature scale
+
+From every temperature in the 1281 v2 Training images (67 patients; validation and test not used): 0.5th percentile 19.45 °C, 99.5th percentile 34.65 °C, rounded outward: **`temp_min` = 19 °C, `temp_max` = 35 °C**, saved in `configs/base.yaml`. Every grid is clipped to this range and scaled to 0–1; no image is scaled by its own minimum and maximum (except the fallback above).
+
+### Rendered images
+
+`python -m src.render render`: all 1842 BC3 images, 480 × 640, as float16 `.npy` in `data/rendered/npy/` (for training) and 8-bit grayscale PNG in `data/rendered/png/` (for viewing), no colour map. `manifest.csv` gains `source` (drive `.txt`, DMR-IR or fallback) and `rendered_path`. Images used in Phases 3 and 4: the v2 split (duplicates dropped).
+
+| label3 | drive .txt | DMR-IR | fallback |
+| --- | --- | --- | --- |
+| Healthy | 70 | 543 | 1 |
+| Benign | 614 | 0 | 0 |
+| Malignant | 614 | 0 | 0 |
+
+### Shortcut checks on the redrawn images (PLAN step 14)
+
+Balanced accuracy for Healthy vs Sick on v2 Validation (0.5 = chance):
+
+| rule | original BC3 PNGs | redrawn images |
+| --- | --- | --- |
+| jet palette ⇒ Healthy | 1.0 | 0.5 |
+| 724 × 543 size ⇒ Sick | 0.5 | 0.5 |
+| source is drive `.txt` ⇒ Sick | – | 1.0 |
+
+- Redrawn images classed as jet by the Phase 1 palette rule: 0. Every redrawn image is 480×640. The size rule already scores 0.5 on the original PNGs here only because no 724 × 543 image falls in v2 validation; on the redrawn images every size is the same, so it cannot work anywhere.
+- Source by class (1,808 v2 images): Healthy: dmrir 541, fallback 1, raw 70; Sick: raw 1196. The source is still almost entirely one class, so the rule above scores well; that is harmless only because the values are identical where both sources exist (previous section) and the rendering is the same.
+- Distinct values per redrawn image (float16; similar in both classes, so value precision is not a clue): Healthy mean 1353 (range 966–1589); Sick mean 1276 (range 741–1601).
+- **For information, not a shortcut to remove:** a logistic regression on 8 global temperature statistics (mean, spread, percentiles, top-corner background, clipped fractions; trained on v2 Training) gets 0.771 on validation. The top-corner background alone gets 0.591 (Healthy 27.74 ± 1.9 °C, Sick 27.66 ± 2.6 °C), so room temperature is not what separates the classes. Overall body temperature does, to a fair degree. That may be real, or partly how and when the Healthy and Sick patients were recorded (different patient-number ranges, so different periods); this data cannot tell which. Phase 3 should report this 8-number baseline next to the CNNs, so it is visible how much a CNN adds beyond overall temperature.
+
+### Status
+
+Phase 1b is complete: every image is redrawn from °C values on one fixed scale (one fallback image). Stopped here, before Phase 2, for Hafiz to read.
 
 <!-- phase1b:end -->

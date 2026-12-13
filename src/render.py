@@ -160,7 +160,12 @@ def rendered_stem(path: str) -> str:
 def _render_one(args):
     row, P, tmin, tmax = args
     g = load_grid(row, P)
-    u = fallback_unit(P["data_root"] / row["path"]) if g is None else np.clip((g - tmin) / (tmax - tmin), 0, 1)
+    if g is None:
+        # same value step as a 0.01 °C grid on this scale, so the fallback's precision does not stand out
+        steps = round((tmax - tmin) / 10 ** -DECIMALS)
+        u = np.round(fallback_unit(P["data_root"] / row["path"]) * steps) / steps
+    else:
+        u = np.clip((g - tmin) / (tmax - tmin), 0, 1)
     stem = rendered_stem(row["path"])
     np.save(P["rendered_dir"] / "npy" / f"{stem}.npy", u.astype(np.float16))
     Image.fromarray(np.round(u * 255).astype(np.uint8), mode="L").save(P["rendered_dir"] / "png" / f"{stem}.png")
@@ -193,6 +198,10 @@ def shortcut_checks(m: pd.DataFrame, split: pd.DataFrame, P: dict) -> dict:
     from sklearn.preprocessing import StandardScaler
     from src.audit import image_features  # same palette rule as the Phase 1 audit
 
+    feats = ["t_mean", "t_std", "t_p01", "t_p50", "t_p99", "corner_mean", "frac_low", "frac_high"]
+    m = m.copy()
+    for c in feats + ["n_unique", "width"]:
+        m[c] = pd.to_numeric(m[c], errors="coerce")    # blank for the fallback image
     v = m.merge(split[["path", "split"]].rename(columns={"split": "v2"}), on="path")
     out = {"source_by_class": v.groupby(["label2", "source"]).size().unstack(fill_value=0).to_dict("index")}
     val = v[v.v2 == "Validation"]
@@ -219,7 +228,6 @@ def shortcut_checks(m: pd.DataFrame, split: pd.DataFrame, P: dict) -> dict:
     # 4. for information: global temperature statistics alone, train on v2 Training, score on Validation.
     #    Not a shortcut to remove: it is real temperature, but it can also carry acquisition differences
     #    (room, date, camera settings) between the Healthy and Sick sessions.
-    feats = ["t_mean", "t_std", "t_p01", "t_p50", "t_p99", "corner_mean", "frac_low", "frac_high"]
     tr = v[(v.v2 == "Training") & v.t_mean.notna()]
     va = val[val.t_mean.notna()]
     clf = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000, class_weight="balanced"))
