@@ -57,11 +57,15 @@ def write_report(cfg) -> None:
     w("")
     w("- Split `v2_patient`: every patient sits in exactly one split; exact duplicates and the one image without "
       "a raw temperature grid (`pasien_30_Healthy_15`) are left out (`docs/data_audit.md`).")
-    if cfg["data"]["split_version"] == "v3_period":
+    if cfg["data"]["split_version"] in ("v3_period", "v4_late"):
         w("- **v3 (`v3_period`)** = v2, every patient in the same split, plus the DMR-IR Healthy patients numbered "
           "150–250 that v2 lacks (frontal views, same rendering), spread 60/20/20 over Training/Validation/Testing "
           "within each number band (`src/v3.py`). Reason: in v2 Healthy patients are almost all numbered 1–50, and "
           "the recording setup changed with the patient number (`results/period_check.md`).")
+    if cfg["data"]["split_version"] == "v4_late":
+        w("- **v4 (`v4_late`)** = v3 cut to patients numbered 150–300, each keeping its v3 split. The early Healthy "
+          "patients (1–50) and the Sick-only range above 300 go, so far less of the recording period separates the "
+          "classes (`src/v3.py`, `results/period_check_v4.md`).")
     w("- Images: the redrawn ones from Phase 1b: raw temperatures on one fixed 19–35 °C scale, one channel, "
       "resized to 224 × 224 and repeated to 3 channels. The palette shortcut of the BC3 PNGs is gone.")
     w("- Normalisation: one mean and standard deviation over the training images.")

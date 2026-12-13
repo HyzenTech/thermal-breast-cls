@@ -204,6 +204,7 @@ def main() -> None:
     ap.add_argument("cmd", choices=["features", "train", "report"])
     ap.add_argument("--config", default="reproduce")
     ap.add_argument("--backbones", nargs="*")
+    ap.add_argument("--seeds", type=int, nargs="*", help="train only these seeds (one process per seed keeps memory low)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     names = args.backbones or cfg["features"]["backbones"]
@@ -212,7 +213,7 @@ def main() -> None:
         make_features(cfg)
     elif args.cmd == "train":
         for name in names:
-            for seed in cfg["seeds"]:
+            for seed in args.seeds or cfg["seeds"]:
                 m = train_and_score(cfg, name, seed)
                 print(f"{name} seed {seed}: train acc {m['train_accuracy']:.3f} | val acc {m['val']['accuracy']:.3f} "
                       f"F1 {m['val']['macro_f1']:.3f} | test acc {m['test']['accuracy']:.3f} "

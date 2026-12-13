@@ -14,3 +14,4 @@ pytest
 kaggle
 imagehash
 datasets          # Phase 1b: DMR-IR (Hugging Face) for patients without raw .txt
+pypdf             # reading the thesis and paper in refs/ (local facts check only)
