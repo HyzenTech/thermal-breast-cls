@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from src.data import load_images, load_table, norm_stats
+from src.data import load_images, load_table, norm_stats, read_manifest
 from src.train import finish_run
 from src.utils import REPO_ROOT, load_config, set_seed
 from src.xgb import backbone, keras_params, keras_transform
@@ -47,20 +47,28 @@ def run_b0(cfg, seed: int) -> dict:
     net = backbone(cfg["b0"]["backbone"], cfg["b0"]["weights"], device)
     rng = np.random.default_rng(seed)
     size = cfg["data"]["image_size"]
-    aug = np.stack([keras_transform(np.repeat(im[..., None] * 255, 3, -1).astype(np.float32),
-                                    keras_params(rng, cfg["b0"]["augment"], size, size)) / 255.0
-                    for im in imgs["Training"]])
-    feats = {"Training": flat_features(net, aug, mean, std, device)}
-    del aug
+    # augment and extract in chunks, so the augmented images never sit in memory all at once
+    # (same random draws in the same order as one big pass)
+    train = None
+    for i in range(0, len(imgs["Training"]), 64):
+        aug = np.stack([keras_transform(np.repeat(im[..., None] * 255, 3, -1).astype(np.float32),
+                                        keras_params(rng, cfg["b0"]["augment"], size, size)) / 255.0
+                        for im in imgs["Training"][i:i + 64]])
+        f = flat_features(net, aug, mean, std, device)
+        if train is None:                                   # one array, filled in place (no second copy)
+            train = np.empty((len(imgs["Training"]), f.shape[1]), dtype=np.float32)
+        train[i:i + len(f)] = f
+    feats = {"Training": train}
+    del train, aug, f
     for s in ["Validation", "Testing"]:
         feats[s] = flat_features(net, np.repeat(imgs[s][..., None], 3, -1), mean, std, device)
-    del net
+    del net, imgs
     torch.cuda.empty_cache()
     x = dict(cfg["b0"]["xgb"])
     params = {"objective": "binary:logistic", "eta": x.pop("learning_rate"), "alpha": x.pop("reg_alpha"),
               "lambda": x.pop("reg_lambda"), "seed": seed, "eval_metric": ["logloss", "error"],
               "device": device, **{k: v for k, v in x.items() if k != "n_estimators"}}
-    d_tr = xgboost.DMatrix(feats["Training"], parts["Training"].y.values)   # plain DMatrix: GPU sketch, low RAM
+    d_tr = xgboost.DMatrix(feats.pop("Training"), parts["Training"].y.values)  # plain DMatrix: GPU sketch, low RAM
     booster = xgboost.train(params, d_tr, num_boost_round=x["n_estimators"], verbose_eval=False)
     train_acc = float(((booster.predict(d_tr) >= 0.5).astype(int) == parts["Training"].y.values).mean())
     del d_tr
@@ -79,7 +87,7 @@ def run_stats(cfg) -> dict:
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
     df = load_table(cfg)
-    man = pd.read_csv(REPO_ROOT / cfg["paths"]["manifest"], usecols=["path"] + STATS)
+    man = read_manifest(cfg, ["path"] + STATS)
     df = df.merge(man, on="path", how="left")
     tr = df[df.split == "Training"]
     clf = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000, class_weight="balanced"))

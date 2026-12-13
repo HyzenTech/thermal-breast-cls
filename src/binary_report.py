@@ -57,6 +57,11 @@ def write_report(cfg) -> None:
     w("")
     w("- Split `v2_patient`: every patient sits in exactly one split; exact duplicates and the one image without "
       "a raw temperature grid (`pasien_30_Healthy_15`) are left out (`docs/data_audit.md`).")
+    if cfg["data"]["split_version"] == "v3_period":
+        w("- **v3 (`v3_period`)** = v2, every patient in the same split, plus the DMR-IR Healthy patients numbered "
+          "150–250 that v2 lacks (frontal views, same rendering), spread 60/20/20 over Training/Validation/Testing "
+          "within each number band (`src/v3.py`). Reason: in v2 Healthy patients are almost all numbered 1–50, and "
+          "the recording setup changed with the patient number (`results/period_check.md`).")
     w("- Images: the redrawn ones from Phase 1b: raw temperatures on one fixed 19–35 °C scale, one channel, "
       "resized to 224 × 224 and repeated to 3 channels. The palette shortcut of the BC3 PNGs is gone.")
     w("- Normalisation: one mean and standard deviation over the training images.")
@@ -137,6 +142,44 @@ def write_report(cfg) -> None:
                    ["patient", "true", "images", *cols]))
         w("")
 
+    w("## By recording period\n")
+    w("Test images, mean over seeds. Patient numbers stand in for recording order. *Early Healthy* = numbered "
+      "below 150, *late Healthy* = 150 or above. *Overlap* = patients numbered 150–300, where both classes were "
+      "recorded, so the period cannot separate them.\n")
+    rows = []
+    for model, short, _ in MODELS:
+        r = runs[runs.model == model]
+        if r.empty:
+            continue
+        acc = {"early": [], "late": [], "sick": [], "overlap": [], "n": None}
+        for s in r.seed:
+            pr = pd.read_csv(REPO_ROOT / cfg["paths"]["results_dir"] / "predictions" /
+                             f"{cfg['experiment']}_{model}_seed{s}_Testing.csv")
+            h = pr[pr.true == "Healthy"]
+            acc["early"].append((h[h.patient_id < 150].pred == "Healthy").mean())
+            acc["late"].append((h[h.patient_id >= 150].pred == "Healthy").mean() if (h.patient_id >= 150).any()
+                               else np.nan)
+            acc["sick"].append((pr[pr.true == "Sick"].pred == "Sick").mean())
+            o = pr[pr.patient_id.between(150, 300)]
+            from sklearn.metrics import f1_score
+            acc["overlap"].append(f1_score(o.true, o.pred, average="macro") if o.true.nunique() == 2 else np.nan)
+            acc["n"] = (int(h[h.patient_id < 150].patient_id.nunique()), int(h[h.patient_id >= 150].patient_id.nunique()),
+                        int(o[o.true == "Healthy"].patient_id.nunique()), int(o[o.true == "Sick"].patient_id.nunique()))
+        f = lambda v: "n/a" if np.all(np.isnan(v)) else f"{np.nanmean(v):.3f}"  # noqa: E731
+        rows.append([short, f(acc["early"]), f(acc["late"]), f(acc["sick"]), f(acc["overlap"])])
+    n = acc["n"]
+    pl = lambda k: f"{k} patient" + ("" if k == 1 else "s")  # noqa: E731
+    w(md_table(rows, ["model", f"specificity, early Healthy ({pl(n[0])})",
+                      f"specificity, late Healthy ({pl(n[1])})", "sensitivity, Sick",
+                      f"macro-F1, overlap ({n[2]} Healthy + {n[3]} Sick patients)"]))
+    w("")
+    if cfg["experiment"] == "binary_v3":
+        _reading_v3(w, runs, rows)
+    if cfg["experiment"] != "binary":
+        (REPO_ROOT / cfg["paths"]["results_dir"] / f"{cfg['experiment']}.md").write_text("\n".join(L) + "\n")
+        print("wrote", REPO_ROOT / cfg["paths"]["results_dir"] / f"{cfg['experiment']}.md")
+        return
+
     w("## Reading the results\n")
     w("- **B1 is the best model** on test macro-F1, specificity and AUC, and the most stable across seeds. "
       "Fine-tuning beats both ways of putting XGBoost on CNN features (B0, B2).")
@@ -158,9 +201,38 @@ def write_report(cfg) -> None:
       "called Healthy. The image source is not the cause: patient 7 has images from both the drive's `.txt` files "
       "and DMR-IR, and both kinds are called Healthy. A cleaner test needs more late-period Healthy patients, or "
       "DMR's recording dates, which this project does not have yet. Follow-up: `results/period_check.md` "
-      "(the cross-validation there supports the concern and proposes a fix).\n")
+      "(the cross-validation there supports the concern and proposes a fix). The fix, a period-matched "
+      "split, is in `results/binary_v3.md`: on it these numbers drop.\n")
     w("Not directly comparable with Phase 2: different labels (2 classes, DMR's own), different images (redrawn, "
       "no palette) and a different, patient-level split.\n")
 
-    (REPO_ROOT / cfg["paths"]["results_dir"] / "binary.md").write_text("\n".join(L) + "\n")
-    print("wrote", REPO_ROOT / cfg["paths"]["results_dir"] / "binary.md")
+    (REPO_ROOT / cfg["paths"]["results_dir"] / f"{cfg['experiment']}.md").write_text("\n".join(L) + "\n")
+    print("wrote", REPO_ROOT / cfg["paths"]["results_dir"] / f"{cfg['experiment']}.md")
+
+
+def _reading_v3(w, runs, period_rows) -> None:
+    """Reading of the v3 results, numbers from runs.csv (v2 = experiment `binary`)."""
+    v2 = load_runs("binary")
+    mean = lambda r, part, key: float(np.mean([m[part][key] for m in r.m]))  # noqa: E731
+    g = {m: runs[runs.model == m] for m, _, _ in MODELS}
+    g2 = {m: v2[v2.model == m] for m, _, _ in MODELS}
+    ov = {row[0]: row[4] for row in period_rows}
+    b0, b1 = "b0_resnet50flat_xgb", "b1_resnet50"
+    w("## Reading the results\n")
+    w(f"- **The v2 numbers were inflated.** B1 falls from test macro-F1 {mean(g2[b1], 'test', 'macro_f1'):.2f} on v2 "
+      f"to {mean(g[b1], 'test', 'macro_f1'):.2f} here, and its validation score from "
+      f"{mean(g2[b1], 'val', 'macro_f1'):.2f} to {mean(g[b1], 'val', 'macro_f1'):.2f}. Validation and test now "
+      "agree, so validation is fit for choosing models again.")
+    w(f"- **No clear winner.** B0 (the 2024 method) and B1 tie on test macro-F1 "
+      f"({mean(g[b0], 'test', 'macro_f1'):.2f} and {mean(g[b1], 'test', 'macro_f1'):.2f}) but err in opposite "
+      f"directions: B0 is cautious (sensitivity {mean(g[b0], 'test', 'sensitivity'):.2f}, specificity "
+      f"{mean(g[b0], 'test', 'specificity'):.2f}), B1 the reverse ({mean(g[b1], 'test', 'sensitivity'):.2f}, "
+      f"{mean(g[b1], 'test', 'specificity'):.2f}). B0 ranks slightly better (AUC "
+      f"{mean(g[b0], 'test', 'auc'):.2f} vs {mean(g[b1], 'test', 'auc'):.2f}); its fixed 0.5 threshold is what "
+      "costs it sensitivity. B2 is behind both.")
+    w(f"- **Where the period cannot help** (test patients numbered 150–300), macro-F1 is B0 {ov['B0']}, B1 {ov['B1']}, "
+      f"B2 {ov['B2']}, temperature numbers alone {ov['Stats']}. That is the fairest number in this report, and it "
+      "rests on 18 patients.")
+    w("- **Early Healthy patients are still always right** for every CNN, late ones far less often. The setup of "
+      "the early recordings remains a shortcut, because DMR has no early Sick patients (`results/period_check_v3.md`).")
+    w("- The v2 conclusion that fine-tuning (B1) beats the old method (B0) does not hold on v3.\n")

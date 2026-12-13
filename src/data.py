@@ -17,10 +17,22 @@ from src.utils import REPO_ROOT
 SPLITS = ["Training", "Validation", "Testing"]
 
 
+EXTRA_MANIFEST = "data/manifest_v3_extra.csv"   # DMR-IR patients added for v3 (src/v3.py); not BC3 images
+
+
+def read_manifest(cfg, cols: list[str]) -> pd.DataFrame:
+    """Phase 1b manifest plus, when it exists, the v3 extra manifest (same columns for what both have)."""
+    man = pd.read_csv(REPO_ROOT / cfg["paths"]["manifest"], usecols=cols)
+    extra = REPO_ROOT / EXTRA_MANIFEST
+    if extra.exists():
+        man = pd.concat([man, pd.read_csv(extra, usecols=cols)], ignore_index=True)
+    return man
+
+
 def load_table(cfg) -> pd.DataFrame:
-    """v2 split rows with their rendered file and integer label (Sick = 1 for label2)."""
+    """Split rows with their rendered file and integer label (Sick = 1 for label2)."""
     split = pd.read_csv(REPO_ROOT / cfg["paths"]["splits_dir"] / f"{cfg['data']['split_version']}.csv")
-    man = pd.read_csv(REPO_ROOT / cfg["paths"]["manifest"], usecols=["path", "rendered_path", "source"])
+    man = read_manifest(cfg, ["path", "rendered_path", "source"])
     df = split.merge(man, on="path", how="left", validate="one_to_one")
     if df.rendered_path.isna().any() or (df.source == "fallback").any():
         raise ValueError("every v2 image needs a rendered raw grid (run Phase 1b)")

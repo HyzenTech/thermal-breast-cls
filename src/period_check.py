@@ -20,11 +20,15 @@ import numpy as np
 import pandas as pd
 import torch
 
-from src.data import load_images, load_table, norm_stats
+from src.data import load_images, load_table, norm_stats, read_manifest
 from src.utils import REPO_ROOT, load_config, set_seed
 
-LATE = 190            # Healthy patients numbered >= 190 are the late ones (236, 243, 244, 272, 276)
-OUT = REPO_ROOT / "results" / "period_check"
+LATE = 150            # Healthy patients numbered >= 150 are the late ones (v2: 236, 243, 244, 272, 276)
+OUT_ROOT = REPO_ROOT / "results" / "period_check"
+
+
+def out_dir(cfg):
+    return OUT_ROOT / cfg["data"]["split_version"]
 
 
 def _pooled(x: torch.Tensor, mean: float, std: float, device: str) -> np.ndarray:
@@ -62,8 +66,7 @@ def probe(cfg) -> dict:
     df = load_table(cfg)
     x = load_images(df, cfg)
     mean, std = norm_stats(x)
-    man = pd.read_csv(REPO_ROOT / cfg["paths"]["manifest"], usecols=["path", "t_mean", "t_std", "t_p01", "t_p50",
-                                                                       "t_p99", "corner_mean"])
+    man = read_manifest(cfg, ["path", "t_mean", "t_std", "t_p01", "t_p50", "t_p99", "corner_mean"])
     stats = df[["path"]].merge(man, on="path", how="left").drop(columns="path").to_numpy()
     res = {}
     for variant, xi in [("full image", x)]:
@@ -80,8 +83,8 @@ def probe(cfg) -> dict:
             entry[f"AUC, CNN features, {variant}"] = auc_img
             if variant == "full image":
                 entry["AUC, 6 temperature numbers"] = _grouped_auc(stats[sel], y, pid)[0]
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "probe.json").write_text(json.dumps(res, indent=1))
+    out_dir(cfg).mkdir(parents=True, exist_ok=True)
+    (out_dir(cfg) / "probe.json").write_text(json.dumps(res, indent=1))
     print(json.dumps(res, indent=1))
     return res
 
@@ -110,8 +113,8 @@ def cv(cfg, epochs: int = 8, seed: int = 0) -> pd.DataFrame:
         del model
         torch.cuda.empty_cache()
     out = df[["path", "patient_id", "label2", "split"]].assign(p_sick=oof)
-    OUT.mkdir(parents=True, exist_ok=True)
-    out.to_csv(OUT / "cv.csv", index=False)
+    out_dir(cfg).mkdir(parents=True, exist_ok=True)
+    out.to_csv(out_dir(cfg) / "cv.csv", index=False)
     return out
 
 
@@ -142,8 +145,9 @@ def dmrir_patients(cfg) -> pd.DataFrame:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["probe", "cv", "dmrir", "report"])
+    ap.add_argument("--config", default="binary")
     args = ap.parse_args()
-    cfg = load_config("binary")
+    cfg = load_config(args.config)
     if args.cmd == "probe":
         probe(cfg)
     elif args.cmd == "cv":
