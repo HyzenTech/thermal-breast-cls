@@ -1,71 +1,102 @@
-# Thermal breast classifier: reproduce, audit, fix
+# Breast thermal image classification: reproduce, audit, fix
 
-A PyTorch rebuild and audit of my 2024 CNN-XGBoost breast thermal classifier (IEEE CENIM 2024) on the [BC3 dataset](https://www.kaggle.com/datasets/hyzentech/bc3dataset), drawn from DMR (Database for Mastology Research). **Main result: Healthy vs Sick, split by patient, with the recording-period shortcut mostly removed, reaches test macro-F1 0.79 ± 0.04 (the 2024 method, B0) and 0.73 ± 0.03 (fine-tuned ResNet50, B1) on 18 test patients; their confidence intervals overlap almost entirely.**
+In 2024 I published a CNN-XGBoost model that sorts breast thermal images into three classes, Normal, Benign and Malignant ([IEEE CENIM 2024](#reference)). It reported 85.63% validation accuracy. This repository rebuilds that work in PyTorch, audits it, and fixes what the audit found.
 
-## Main result: Healthy vs Sick (DMR's own labels)
+**In short:** the 2024 score was inflated by shortcuts in the data, and two of its three classes were labels I had made myself. With the shortcuts removed and only the dataset's own labels (Healthy vs Sick), the best model reaches **84% test accuracy (macro-F1 0.79)** on patients it has never seen. That number is honest but uncertain: the test set holds only 18 patients.
 
-Split `v4_late` (patients numbered 150–300), redrawn temperature images, test scored once per run, mean ± sd over seeds 0, 1, 2. Test set: 12 Healthy and 6 Sick patients (351 images).
+## 2024 result vs this rebuild
 
-| model | val macro-F1 | test macro-F1 | test sensitivity (Sick) | test specificity | test AUC |
-| --- | --- | --- | --- | --- | --- |
-| Stats: logistic regression on 8 temperature numbers | 0.54 | 0.61 | 0.66 | 0.61 | 0.68 |
-| **B0**: 2024 method (frozen ResNet50 + XGBoost) | 0.82 ± 0.02 | **0.79 ± 0.04** | 0.54 ± 0.07 | 0.99 ± 0.01 | 0.90 ± 0.04 |
-| **B1**: ResNet50 fine-tuned | 0.80 ± 0.03 | 0.73 ± 0.03 | 0.62 ± 0.02 | 0.83 ± 0.03 | 0.77 ± 0.08 |
-| B2: B1 features + XGBoost | 0.69 ± 0.10 | 0.61 ± 0.05 | 0.72 ± 0.06 | 0.58 ± 0.12 | 0.70 ± 0.08 |
+| | task | split | validation | test |
+| --- | --- | --- | --- | --- |
+| CENIM 2024 paper | 3 classes | original BC3 folders | 85.63% | not reported |
+| 2024 notebook, saved run | 3 classes | original BC3 folders | 86.2% | 61.2% |
+| 2024 thesis | 3 classes | original BC3 folders | not reported | 72.13% |
+| My rebuild of the 2024 method | 3 classes | original BC3 folders | 83.8 ± 6.7% | 73.4 ± 11.7% |
+| **Corrected: 2024 method (B0)** | **Healthy vs Sick** | **by patient, shortcuts reduced (v4)** | **84.1 ± 2.7%** | **84.4 ± 2.3%** |
+| Corrected: fine-tuned ResNet50 (B1) | Healthy vs Sick | by patient, shortcuts reduced (v4) | 82.5 ± 3.2% | 75.9 ± 2.5% |
+| Corrected: 3 classes, fine-tuned ResNet50 | 3 classes (proxy labels) | by patient (v3) | 75.6 ± 4.8% | 60.8 ± 6.7% |
 
-Patient-level 95% bootstrap intervals for test macro-F1: B0 0.46–0.98, B1 0.46–0.94 (across seeds). With 18 test patients, no model is clearly better than another, and B0 misses about half of the Sick images, the wrong way round for screening. Details: [`results/binary_v4.md`](results/binary_v4.md).
+Accuracy, mean ± standard deviation over 3 seeds. The rebuild and corrected rows come from `results/runs.csv`. Accuracy is shown only so the rows can be compared with 2024; the main metric from here on is macro-F1, which weights each class equally.
 
-**Second result** on the larger `v3_period` split (all patients, 24 test patients): B1 0.767 ± 0.066, B0 0.765 ± 0.057, B2 0.707 ± 0.040, stats 0.613 ([`results/binary_v3.md`](results/binary_v3.md)). The first patient split, `v2_patient`, gave B1 0.86, but that number is optimistic because of the recording-period shortcut below ([`results/binary.md`](results/binary.md)).
-
-## What changed from the 2024 paper
-
-In 2024 I published a three-class model (Normal, Benign, Malignant) with 85.63% validation accuracy. Rebuilding it, I checked the labels and the test score. The source dataset only labels patients Healthy or Sick; I created Benign and Malignant myself from temperature asymmetry and medical history, without biopsy results, so they are proxy labels. On the held-out test set the original model reached about 61–72%, well below validation, and the BC3 images let a model tell Healthy from Sick by colour palette alone. This repo therefore redraws every image from the raw temperatures, reports Healthy vs Sick split by patient as the main result, and keeps three classes as an experiment on proxy labels.
+The corrected accuracy looks as high as the 2024 one, but it measures something else: an easier, two-class question on DMR's own labels, with every test patient unseen and the main shortcuts removed. The 3-class row shows what happens to the original question under the same clean pipeline: test accuracy drops to about 61%.
 
 ## What the audit found
 
-- **Colour palette shortcut.** 572 of 614 Healthy BC3 PNGs use the jet palette and no Sick PNG does, so colour alone separates Healthy from Sick. Image size (724 × 543 only in Sick images) is a second, smaller clue. Fixed by redrawing every image from DMR's raw °C grids on one fixed 19–35 °C scale ([`docs/data_audit.md`](docs/data_audit.md)).
-- **Split problems.** The original split puts patient 337 in both Training and Validation, holds 34 exact duplicate files, and has 10 test patients. Replaced by patient-level splits.
-- **Recording-period shortcut.** In the 2024 subset, Healthy patients are mostly numbered 1–50 and Sick ones 138–389, and the recording setup (marker, framing) changed with the patient number. A model trained on it called late-numbered Healthy patients Sick far more often (3 of 5) than early ones (3 of 33; Fisher p = 0.021). Splits v3 (adds 55 later Healthy patients from DMR-IR) and v4 (patients 150–300 only) reduce it; it is reduced, not gone ([`results/period_check_v4.md`](results/period_check_v4.md)). The DMR notes carry no dates, so the patient number stands in for recording order.
-- **Validation overstates.** In every phase, validation beats test: 2024 86% vs 61–72%; rebuild 84% vs 73%; 3-class proxy macro-F1 0.68 vs 0.50.
+1. **Benign and Malignant are proxy labels.** The source database, DMR (Database for Mastology Research), labels patients only Healthy or Sick and gives no biopsy results. In 2024 I split the Sick patients into Benign and Malignant myself, mainly from the left-right breast temperature difference plus medical history, without a medical expert. Checking this now, no written threshold exists, and the best rule I can rebuild from the patients' records matches my old labels for only about 82% of patients ([`docs/labelling_rule.md`](docs/labelling_rule.md)).
+2. **The colour palette gave the answer away.** In the BC3 images, 572 of 614 Healthy images use the "jet" colour map and no Sick image does, so colour alone separates Healthy from Sick. Image size was a second, smaller clue (724 × 543 only in Sick images).
+3. **The original split leaked.** One patient sat in both training and validation, 34 files were exact duplicates, and the test set had only 10 patients.
+4. **Recording period was a second shortcut.** In this subset, Healthy patients are mostly numbered 1–50 and Sick patients 138–389, and DMR's recording setup (marker, framing) changed over time. A model learned part of that: it called later Healthy patients Sick far more often (3 of 5) than early ones (3 of 33; one-sided Fisher p = 0.021). Patient number is my stand-in for recording date; the data has no dates.
+5. **Validation overstated the result every time.** 2024: 86% validation, 61–72% test. My rebuild: 84% vs 73%. Three classes on the clean pipeline: macro-F1 0.68 vs 0.50.
 
-## Secondary results
+Full details: [`docs/data_audit.md`](docs/data_audit.md) and [`results/period_check.md`](results/period_check.md).
 
-| experiment | split | model | val | test |
-| --- | --- | --- | --- | --- |
-| Reproduction of 2024 (3 classes, accuracy) | original BC3 folders | ResNet50 + XGBoost | 83.8 ± 6.7% | 73.4 ± 11.7% |
-| | | VGG16 + XGBoost | 63.9 ± 6.4% | 51.4 ± 10.5% |
-| 3 classes on proxy labels (macro-F1) | `v3_period` | B1 | 0.68 ± 0.04 | 0.50 ± 0.14 |
-| | | B2 | 0.70 ± 0.06 | 0.52 ± 0.12 |
+## What I changed
 
-- **Reproduction** ([`results/reproduce.md`](results/reproduce.md)): close to the thesis's 72.13% test. Healthy is nearly always right because of the palette; Benign vs Malignant swings with the seed (test macro-F1 0.87 for one seed, 0.56–0.57 for the others).
-- **3 classes on proxy labels** ([`results/proxy3.md`](results/proxy3.md)): Benign vs Malignant is barely learned (patient-level AUC 0.33–0.87 by seed). The left-right temperature difference alone separates the test patients better (AUC 0.93) than any model.
-- **Why the proxy labels can't be reproduced** ([`docs/labelling_rule.md`](docs/labelling_rule.md)): neither the thesis nor the paper gives a threshold. The temperatures and history came from DMR's per-patient notes, yet the best rule built from them matches the labels for at most 82–84% of patients. History entries alone match 75%, more than any temperature cut-off (65%), though the paper calls temperature primary.
+- **Redrew every image from raw temperatures.** DMR provides each thermal image as a 640 × 480 grid of °C values. I redrew all images from these grids on one fixed 19–35 °C grey scale, so the palette and image size can no longer give the class away.
+- **Used DMR's own labels.** The main task is Healthy vs Sick; Benign/Malignant is kept only as a labelled side experiment.
+- **Split by patient.** Every patient's images are in exactly one of training, validation or test, and automatic checks fail if that is ever broken.
+- **Reduced the recording-period shortcut.** Split v3 adds 55 Healthy patients recorded in the same period as the Sick ones (from DMR-IR, a public copy of DMR's temperature grids). Split v4 keeps only patients numbered 150–300, where both classes were recorded.
+- **Reported carefully.** Three seeds per model, test set used once per run, macro-F1 with patient-level 95% bootstrap intervals, and validation always shown next to test.
+
+## Main result: Healthy vs Sick
+
+Split v4 (patients 150–300). Test set: 12 Healthy and 6 Sick patients, 351 images. Macro-F1, mean ± sd over 3 seeds.
+
+| model | validation macro-F1 | test macro-F1 | test sensitivity (Sick) | test specificity | test AUC |
+| --- | --- | --- | --- | --- | --- |
+| Baseline: 8 temperature statistics + logistic regression | 0.54 | 0.61 | 0.66 | 0.61 | 0.68 |
+| **B0**: 2024 method (frozen ResNet50 + XGBoost) | 0.82 ± 0.02 | **0.79 ± 0.04** | 0.54 ± 0.07 | 0.99 ± 0.01 | 0.90 ± 0.04 |
+| **B1**: ResNet50, fine-tuned | 0.80 ± 0.03 | 0.73 ± 0.03 | 0.62 ± 0.02 | 0.83 ± 0.03 | 0.77 ± 0.08 |
+| B2: B1's features + XGBoost | 0.69 ± 0.10 | 0.61 ± 0.05 | 0.72 ± 0.06 | 0.58 ± 0.12 | 0.70 ± 0.08 |
+
+How to read it:
+
+- **B0 and B1 are not clearly different.** Their patient-level 95% intervals overlap almost entirely (B0 0.46–0.98, B1 0.46–0.94 across seeds). With 18 test patients, one patient more or less moves the score a lot.
+- **B0 is cautious in the wrong direction.** It almost never calls a Healthy patient Sick (specificity 0.99) but misses about half of the Sick images (sensitivity 0.54). For screening, the opposite trade-off is wanted.
+- **B0 and B1 beat simple temperature statistics** (macro-F1 0.61), so they use more than overall body temperature. B2 does not.
+
+**Second result, larger split v3** (all patients, 24 in test): B1 0.767 ± 0.066, B0 0.765 ± 0.057, B2 0.707 ± 0.040, baseline 0.613. On my first patient split (v2), B1 reached 0.86, but that number still benefits from the recording-period shortcut.
+
+Per-model details: [`results/binary_v4.md`](results/binary_v4.md), [`results/binary_v3.md`](results/binary_v3.md), [`results/binary.md`](results/binary.md).
+
+## Side experiment: three classes on proxy labels
+
+The same pipeline with a 3-class head, on split v3 (5 Benign and 3 Malignant test patients):
+
+| model | validation macro-F1 | test macro-F1 |
+| --- | --- | --- |
+| B1 | 0.68 ± 0.04 | 0.50 ± 0.14 |
+| B2 | 0.70 ± 0.06 | 0.52 ± 0.12 |
+
+Healthy is recognised reasonably well; Benign vs Malignant is not. Its patient-level AUC ranges from 0.33 to 0.87 depending on the seed. The left-right temperature difference alone, which my labelling rule was based on, separates the same test patients better (AUC 0.93). The models are guessing a labelling rule, not finding disease. Details: [`results/proxy3.md`](results/proxy3.md).
+
+The rebuild of the original 2024 method is in [`results/reproduce.md`](results/reproduce.md). It lands close to the thesis (73.4% vs 72.13% test accuracy). Healthy is almost always right because of the palette, while Benign vs Malignant swings strongly between seeds.
 
 ## Data
 
-- **BC3** (public on Kaggle): 1,842 PNGs, 614 per class, 95 patients. Benign and Malignant are proxy labels; merged back into Sick for the main result.
-- **Raw temperatures**: DMR's 640 × 480 °C grids, from my external drive (not public) and, for 33 Healthy patients without `.txt` files, from [DMR-IR](https://huggingface.co/datasets/SemilleroCV/DMR-IR) on Hugging Face (pinned revision). DMR-IR states no licence: its files stay in the git-ignored `data/` and are never published.
-- **Splits**: `v1_original` (BC3 folders, Phase 2 only), `v2_patient` (by patient, 70/15/15), `v3_period` (v2 + DMR-IR Healthy patients 150–250), `v4_late` (v3 patients 150–300). Every patient sits in one split; checks fail loudly (`tests/test_split.py`).
-- **Known limit**: the Sick images are the 1,228 chosen in 2024 for the 3-class balance, not all 2,014 DMR Sick images.
+- **BC3** ([Kaggle](https://www.kaggle.com/datasets/hyzentech/bc3dataset)): the 2024 dataset, 1,842 images from 95 DMR patients, 614 per class.
+- **DMR raw temperature grids**: the original per-image °C files. For 33 Healthy patients without these files, and for the 55 patients added in v3, I used [DMR-IR](https://huggingface.co/datasets/SemilleroCV/DMR-IR) on Hugging Face at a pinned revision.
+- This repository contains no images, temperature files, patient records or per-image predictions. DMR-IR states no licence, so none of its files are redistributed here; you fetch them yourself with `prep`.
+- Known limit: the Sick images are the 1,228 selected in 2024 for the 3-class balance, not all 2,014 Sick images in DMR.
 
 ## Method
 
-- Images redrawn from raw °C on one fixed scale, one channel, 224 × 224, repeated to 3 channels, normalised on training images.
-- B0: frozen ImageNet ResNet50, last block flattened (100,352 numbers), one augmented pass, XGBoost with the 2024 notebook's settings.
-- B1: ImageNet ResNet50 fine-tuned (AdamW, cosine, mixed precision, class-weighted loss, early stopping on validation macro-F1).
-- B2: B1's pooled features to XGBoost, tuned on validation only.
-- Seeds 0, 1, 2; test opened once per run; macro-F1 headline; patient-level bootstrap intervals; every run logged to `results/runs.csv`.
+- **Input**: the redrawn one-channel image, resized to 224 × 224 and repeated to 3 channels, normalised with the training set's mean and standard deviation.
+- **B0 (the 2024 method)**: ImageNet ResNet50, frozen; the last convolutional block flattened to 100,352 features; one augmented pass over the training images; XGBoost with the 2024 settings.
+- **B1**: ImageNet ResNet50 fine-tuned end to end. AdamW optimiser, cosine schedule, mixed precision, class-weighted loss, mild augmentation (flips, ±10° rotation, small shifts, brightness), early stopping on validation macro-F1.
+- **B2**: B1's 2,048 pooled features fed to XGBoost, tuned on validation only.
+- **Evaluation**: seeds 0, 1 and 2; the test set is scored once per run; every run is logged to `results/runs.csv`.
 
-## How to rerun
+## Reproduce
 
-Python 3.10+ (used: 3.13), an NVIDIA GPU (used: RTX 4050, 6 GB).
+Requirements: Python 3.10+ and an NVIDIA GPU. I used Python 3.13 and an RTX 4050 with 6 GB.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.lock.txt
 ```
 
 ```bash
-scripts/run_all.sh reports
+scripts/run_all.sh prep
 ```
 
 ```bash
@@ -73,32 +104,40 @@ scripts/run_all.sh models
 ```
 
 ```bash
-scripts/run_all.sh prep
+scripts/run_all.sh reports
 ```
 
-- `reports` rebuilds every `results/*.md` from `results/runs.csv` and the saved per-image predictions in about a minute; it needs `data/` and those predictions (git-ignored) in place (tested: it reproduces the committed reports exactly).
-- `models` reruns every model (hours); new runs are appended to `runs.csv`, and the reports take the latest per model and seed. Each job runs alone under a 6 GB memory watchdog.
-- `prep` rebuilds `data/` from scratch. It needs the Kaggle CLI, my external drive with DMR's raw files (path in `configs/base.yaml`) and internet for DMR-IR; its steps were run one by one in this order, never as one batch.
-- `DRY_RUN=1 scripts/run_all.sh <stage>` lists the commands. `pytest` runs the unit tests (split, leakage, rendering, metrics).
-- Not done: the Kaggle notebook from `PLAN.md` Phase 5. The redrawn images would have to be uploaded as a private Kaggle dataset first, and part of them come from DMR-IR, which has no licence.
+- **`prep`** builds `data/`: it downloads BC3, runs the audit, matches every image to its raw temperature file, redraws the images and builds the splits. It needs the Kaggle CLI, DMR's raw `.txt` files (path set in `configs/base.yaml`), and internet access for DMR-IR.
+- **`models`** trains every model (several hours on a 6 GB GPU). Each job runs alone under a 6 GB memory limit.
+- **`reports`** rebuilds every file in `results/*.md` from `results/runs.csv` and the per-image predictions that `models` saves (kept out of git).
+- **Checks**: `DRY_RUN=1 scripts/run_all.sh <stage>` lists the commands without running them; `pytest` runs the unit tests for splits, leakage checks, rendering and metrics.
 
-## Limits
+## Limitations
 
-- Proxy labels: Benign and Malignant are not diagnoses.
-- Small test sets: 18 test patients in v4, 24 in v3; intervals are wide.
-- Recording period: reduced by v3/v4, not removed; patient number is only a stand-in for recording date.
-- One source: DMR, one hospital and camera setup; no external test set.
-- Sick subset: the 2024 selection, not all DMR Sick images.
+- Benign and Malignant are proxy labels, not diagnoses.
+- Test sets are small (18 patients in v4, 24 in v3), so intervals are wide.
+- The recording-period shortcut is reduced, not removed, and patient number is only a stand-in for recording date.
+- All data come from one source (DMR), with one hospital and one camera setup. There is no external test set.
 
 ## Next steps
 
-- Choose the decision threshold on validation (B0 trades sensitivity for specificity at 0.5).
-- Weight or crop images so the recording period cannot help (breast-region crop, patient-number reweighting).
-- An external test set from another source, a Vision Transformer, speed tests on a small device.
+- Choose the decision threshold on validation, to trade some specificity for sensitivity.
+- Crop to the breast region, or reweight patients, so the recording setup cannot help the model.
+- Test on thermal images from another source.
 
-## Before publishing this repo
+## Repository layout
 
-- `git ls-files | grep -E '^(refs|data)/'` must print nothing (`refs/` holds the IEEE-copyrighted paper and the thesis).
-- Kept out of git on purpose (git-ignored, on my computer only): `data/` (BC3, DMR raw files, DMR-IR files, the patients' `Info.txt` notes), model checkpoints, and the per-image and per-patient result tables (`results/predictions/`, `results/period_check/*/cv.csv`, `results/proxy3/lr.csv`). The reports in `results/*.md` are built from those tables, so `scripts/run_all.sh reports` needs them in place.
-- The reports and `docs/data_audit.md` still name DMR patient numbers (as BC3's public file names do) and per-patient test predictions; DMR-IR states no licence, so check these before making the repo public.
-- The GitHub repo is private; making it public is a separate decision.
+```
+configs/    one YAML per experiment, over base.yaml
+src/        audit, raw-file matching, rendering, splits, models, training, reports
+scripts/    run_all.sh and a memory watchdog
+tests/      pytest: splits, leakage, rendering, metrics
+docs/       data audit and the proxy-labelling rule
+results/    reports (*.md), run log (runs.csv), aggregate summaries
+```
+
+## Reference
+
+M. Hafiz, K. Saddami, E. Harnelly and R. Roslidar, "Breast Thermal Images Classification into Three Classes using Statistical Approach and CNN-XGBoost," IEEE CENIM 2024.
+
+Data: L. F. Silva et al., "A new database for breast research with infrared image," *Journal of Medical Imaging and Health Informatics*, 4(1), 2014 (DMR).
