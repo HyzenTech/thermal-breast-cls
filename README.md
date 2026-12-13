@@ -135,7 +135,7 @@ scripts/run_all.sh models
 scripts/run_all.sh reports
 ```
 
-- **`prep`** builds `data/`: it downloads BC3, runs the audit, matches every image to its raw temperature file, redraws the images and builds the splits. It needs the Kaggle CLI, DMR's raw `.txt` files (path set in `configs/base.yaml`), and internet access for DMR-IR.
+- **`prep`** builds `data/`: it downloads BC3, runs the audit, matches every image to its raw temperature file, redraws the images and builds the splits. It needs the Kaggle CLI, DMR's raw `.txt` files (set `paths: raw_root:` in a git-ignored `configs/local.yaml`), and internet access for DMR-IR.
 - **`models`** trains every model, which takes several hours on a 6 GB GPU. Each job runs alone under a 6 GB memory limit.
 - **`reports`** rebuilds every `results/*.md` file from `results/runs.csv` and the per-image predictions that `models` saves (kept out of git).
 - **Checks:** `DRY_RUN=1 scripts/run_all.sh <stage>` lists the commands without running them; `pytest` runs the unit tests for splits, leakage checks, rendering and metrics.

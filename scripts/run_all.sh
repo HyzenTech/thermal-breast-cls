@@ -26,7 +26,7 @@ run() {  # run <log name> <module> [args...]
 
 prep() {
   # Needs: the Kaggle CLI (BC3 is public), Hafiz's external drive mounted read-only with the raw DMR .txt files
-  # (raw_root in configs/base.yaml), and internet for DMR-IR (no licence: it stays in data/, never published).
+  # (raw_root in configs/local.yaml, git-ignored), and internet for DMR-IR (no licence: it stays in data/, never published).
   if [[ "${DRY_RUN:-0}" != 1 ]]; then kaggle datasets download hyzentech/bc3dataset -p data/ --unzip; fi
   run manifest   src.manifest
   run audit      src.audit

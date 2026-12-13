@@ -55,12 +55,16 @@ def _deep_merge(base: dict, override: dict) -> dict:
 
 
 def load_config(experiment: str | Path | None = None) -> dict:
-    """Load configs/base.yaml and merge an experiment config over it.
+    """Load configs/base.yaml (plus configs/local.yaml if present) and merge an experiment config over it.
 
     `experiment` is a name ("binary") or a path to a YAML file. None gives base only.
     """
     with open(CONFIG_DIR / "base.yaml") as f:
         cfg = yaml.safe_load(f) or {}
+    local = CONFIG_DIR / "local.yaml"          # machine-specific paths, git-ignored
+    if local.exists():
+        with open(local) as f:
+            cfg = _deep_merge(cfg, yaml.safe_load(f) or {})
     if experiment is None:
         return cfg
     path = Path(experiment)

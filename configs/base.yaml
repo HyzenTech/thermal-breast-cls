@@ -4,7 +4,7 @@
 paths:
   data_root: data/BC3          # on Kaggle: /kaggle/input/bc3dataset/BC3
   # DMR raw temperature files on Hafiz's external drive. READ-ONLY: never write there.
-  raw_root: "/path/to/DMR/raw"
+  raw_root: "/path/to/DMR/raw"      # set your own in configs/local.yaml (git-ignored)
   raw_txt_dir: data/raw_txt
   # DMR-IR TIFFs (Hugging Face, no licence): local cache only, never published
   dmrir_dir: data/dmrir

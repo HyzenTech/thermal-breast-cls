@@ -33,3 +33,7 @@ results/predictions/
 results/period_check/*/cv.csv
 results/period_check/cv.csv
 results/proxy3/lr.csv
+
+# Machine-specific config (drive path) and the private project brief
+configs/local.yaml
+PLAN.md
