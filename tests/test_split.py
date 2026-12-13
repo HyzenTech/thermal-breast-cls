@@ -97,3 +97,27 @@ V2 = MANIFEST.parent / "splits" / "v2_patient.csv"
 @pytest.mark.skipif(not V2.exists(), reason="data/splits/v2_patient.csv not built")
 def test_v2_patient_split_on_disk_is_clean():
     check_split(pd.read_csv(V2, keep_default_na=False))
+
+
+@pytest.mark.skipif(not (V2.exists() and MANIFEST.exists()), reason="v2 split or manifest not built")
+def test_v2_has_no_excluded_or_fallback_images():
+    from src.split import EXCLUDED
+    v2 = pd.read_csv(V2, keep_default_na=False)
+    assert not v2.path.isin(EXCLUDED).any()
+    m = pd.read_csv(MANIFEST, keep_default_na=False)
+    if "source" in m.columns:
+        sources = set(m[m.path.isin(v2.path)].source)
+        assert "fallback" not in sources, "a v2 image has no raw grid"
+
+
+def test_exclusion_is_applied_after_the_split(monkeypatch):
+    import src.split as split
+    rows = [{"path": f"p{p}_{i}.png", "patient_id": p, "label3": lab, "label2": lab, "sha256": f"{p}-{i}",
+             "name_tag": "", "image_index": i}
+            for p, lab in [(k, ["Healthy", "Benign", "Malignant"][k % 3]) for k in range(30)] for i in range(3)]
+    df = pd.DataFrame(rows)
+    before = split.make_v2_patient_split(df).set_index("path").split
+    monkeypatch.setattr(split, "EXCLUDED", {"p4_1.png": "test"})
+    after = split.make_v2_patient_split(df).set_index("path").split
+    assert "p4_1.png" not in after.index
+    assert after.equals(before.drop("p4_1.png"))          # nobody else moved

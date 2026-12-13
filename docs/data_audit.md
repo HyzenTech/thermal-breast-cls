@@ -327,15 +327,15 @@ This matters for the fallback (PLAN step 13). A fallback image can only be turne
 
 ### The v2 patient split
 
-Built with `python -m src.split`: the 34 exact duplicates dropped (listed in `data/splits/v2_dropped_duplicates.csv`), then `StratifiedGroupKFold` by patient, stratified on `label3` (which also balances Healthy vs Sick, so one split serves Phases 3 and 4), seed 0. 1808 images. Patients (images) per split:
+Built with `python -m src.split`: the 34 exact duplicates dropped (listed in `data/splits/v2_dropped_duplicates.csv`), then `StratifiedGroupKFold` by patient, stratified on `label3` (which also balances Healthy vs Sick, so one split serves Phases 3 and 4), seed 0. 1807 images. Patients (images) per split:
 
 | split | Healthy | Benign | Malignant | Total |
 | --- | --- | --- | --- | --- |
-| Training | 26 (441) | 22 (429) | 19 (412) | 67 (1282) |
+| Training | 26 (440) | 22 (429) | 19 (412) | 67 (1281) |
 | Validation | 7 (86) | 4 (83) | 4 (93) | 15 (262) |
 | Testing | 5 (85) | 5 (96) | 3 (83) | 13 (264) |
 
-Test patients (images): Healthy 7 (21), 12 (21), 18 (1), 31 (21), 272 (21); Benign 241 (21), 275 (15), 278 (21), 281 (21), 283 (18); Malignant 192 (20), 330 (42), 361 (21). The leakage checks pass on it (`tests/test_split.py`). If Hafiz drops or adds patients after this section, the split is rebuilt.
+Test patients (images): Healthy 7 (21), 12 (21), 18 (1), 31 (21), 272 (21); Benign 241 (21), 275 (15), 278 (21), 281 (21), 283 (18); Malignant 192 (20), 330 (42), 361 (21). After the split was made, `pasien_30_Healthy_15` was left out (no raw grid in either source; `data/splits/v2_excluded.csv`), so no other image changed split. The leakage checks pass on it (`tests/test_split.py`). If Hafiz drops or adds patients after this section, the split is rebuilt.
 
 ### Second raw source: DMR-IR
 
@@ -345,7 +345,7 @@ Test patients (images): Healthy 7 (21), 12 (21), 18 (1), 31 (21), 272 (21); Beni
 
 **Matching.** BC3 images were matched to their patient's TIFFs by content, the same way as the second pass above: NMI between PNG colours and temperatures, one-to-one by the Hungarian algorithm, NMI ≥ 0.5. 543 images matched (median NMI 0.66, lowest 0.61), all frontal views (32 static, 511 dynamic).
 
-Still without any grid: 1 image(s): `pasien_30_Healthy_15.txt.png`. For patient 30, BC3 has 21 frontal frames and DMR-IR 20: BC3 frame 15 sits between frames 14 and 16 (TIFFs 019 and 020) and has no TIFF. It uses the PLAN step 13 fallback: its jet PNG turned back into 0–1, which is scaled per image, not on the °C scale. One Healthy image out of 1,842; dropping it instead is Hafiz's call.
+Still without any grid: 1 image(s): `pasien_30_Healthy_15.txt.png`. For patient 30, BC3 has 21 frontal frames and DMR-IR 20: BC3 frame 15 sits between frames 14 and 16 (TIFFs 019 and 020) and has no TIFF. It uses the PLAN step 13 fallback: its jet PNG turned back into 0–1, which is scaled per image, not on the °C scale. **Hafiz dropped it from v2 (Phases 3 and 4) on Dec 13**, listed in `data/splits/v2_excluded.csv`. It is still rendered so the manifest stays complete, and it was never part of the temperature-scale calculation.
 
 **Eye check** (BC3 PNG next to its TIFF, `docs/samples/match_dmrir/`, for Hafiz only; each patient's weakest match):
 
@@ -392,12 +392,12 @@ Balanced accuracy for Healthy vs Sick on v2 Validation (0.5 = chance):
 | source is drive `.txt` ⇒ Sick | – | 1.0 |
 
 - Redrawn images classed as jet by the Phase 1 palette rule: 0. Every redrawn image is 480×640. The size rule already scores 0.5 on the original PNGs here only because no 724 × 543 image falls in v2 validation; on the redrawn images every size is the same, so it cannot work anywhere.
-- Source by class (1,808 v2 images): Healthy: dmrir 541, fallback 1, raw 70; Sick: raw 1196. The source is still almost entirely one class, so the rule above scores well; that is harmless only because the values are identical where both sources exist (previous section) and the rendering is the same.
-- Distinct values per redrawn image (float16; similar in both classes, so value precision is not a clue): Healthy mean 1353 (range 966–1589); Sick mean 1276 (range 741–1601).
+- Source by class (1,807 v2 images): Healthy: dmrir 541, raw 70; Sick: raw 1196. The source is still almost entirely one class, so the rule above scores well; that is harmless only because the values are identical where both sources exist (previous section) and the rendering is the same.
+- Distinct values per redrawn image (float16; similar in both classes, so value precision is not a clue): Healthy mean 1353 (range 966–1557); Sick mean 1276 (range 741–1601).
 - **For information, not a shortcut to remove:** a logistic regression on 8 global temperature statistics (mean, spread, percentiles, top-corner background, clipped fractions; trained on v2 Training) gets 0.771 on validation. The top-corner background alone gets 0.591 (Healthy 27.74 ± 1.9 °C, Sick 27.66 ± 2.6 °C), so room temperature is not what separates the classes. Overall body temperature does, to a fair degree. That may be real, or partly how and when the Healthy and Sick patients were recorded (different patient-number ranges, so different periods); this data cannot tell which. Phase 3 should report this 8-number baseline next to the CNNs, so it is visible how much a CNN adds beyond overall temperature.
 
 ### Status
 
-Phase 1b is complete: every image is redrawn from °C values on one fixed scale (one fallback image). Stopped here, before Phase 2, for Hafiz to read.
+Phase 1b is complete: every image used in Phases 3 and 4 is redrawn from °C values on one fixed scale; the only fallback image is excluded from v2. Stopped here, before Phase 2, for Hafiz to read.
 
 <!-- phase1b:end -->

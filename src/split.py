@@ -56,6 +56,13 @@ def check_split(df: pd.DataFrame, split_col: str = "split") -> None:
 
 # --------------------------------------------------------------------------- v2_patient
 
+# Images left out of v2 (Phases 3 and 4) after the split is made, so no other image moves.
+EXCLUDED = {
+    "Training/Healthy/pasien_30_Healthy_15.txt.png":
+        "no raw grid in either source (frame missing in DMR-IR); would only be a per-image-scaled "
+        "fallback, not on the fixed °C scale. Dropped by Hafiz, Dec 13.",
+}
+
 def drop_exact_duplicates(manifest: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Keep one file per SHA-256. The kept copy is the plain-named, lowest-numbered file,
     so `361_visitdua (13)` gives way to `361 (23)` and `138 (21)` to `138 (1)`."""
@@ -90,6 +97,7 @@ def make_v2_patient_split(manifest: pd.DataFrame, test_frac: float = 0.15, val_f
     split.iloc[test_idx] = "Testing"
     split.loc[rest.index[va]] = "Validation"
     out = df[["path", "patient_id", "label3", "label2", "sha256"]].assign(split=split.to_numpy())
+    out = out[~out.path.isin(EXCLUDED)].reset_index(drop=True)
     check_split(out)
     return out
 
@@ -109,6 +117,8 @@ def main() -> None:
     v2.to_csv(out_dir / "v2_patient.csv", index=False)
     _, dropped = drop_exact_duplicates(manifest)
     dropped[["path", "patient_id", "sha256"]].to_csv(out_dir / "v2_dropped_duplicates.csv", index=False)
+    excl = manifest[manifest.path.isin(EXCLUDED)][["path", "patient_id", "label3"]]
+    excl.assign(reason=excl.path.map(EXCLUDED)).to_csv(out_dir / "v2_excluded.csv", index=False)
     v1 = manifest[["path", "patient_id", "label3", "label2", "sha256", "split"]]
     v1.to_csv(out_dir / "v1_original.csv", index=False)
     print(v2.pivot_table(index="split", columns="label3", values="patient_id", aggfunc="nunique"))

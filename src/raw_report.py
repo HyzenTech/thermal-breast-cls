@@ -102,7 +102,8 @@ def v2_summary() -> str:
                 f"{lab} " + ", ".join(f"{pid} ({n})" for pid, n in
                                       v2[(v2.split == 'Testing') & (v2.label3 == lab)].groupby('patient_id').size().items())
                 for lab in LABEL3) +
-            ". The leakage checks pass on it (`tests/test_split.py`). If Hafiz drops or adds patients after this "
+            ". After the split was made, `pasien_30_Healthy_15` was left out (no raw grid in either source; "
+            "`data/splits/v2_excluded.csv`), so no other image changed split. The leakage checks pass on it (`tests/test_split.py`). If Hafiz drops or adds patients after this "
             "section, the split is rebuilt.\n")
 
 
@@ -142,8 +143,9 @@ def continued_section(m: pd.DataFrame) -> str:
             w(f"Still without any grid: {len(fb)} image(s): " + ", ".join(f"`{Path(p).name}`" for p in fb.path) +
               ". For patient 30, BC3 has 21 frontal frames and DMR-IR 20: BC3 frame 15 sits between frames 14 and 16 "
               "(TIFFs 019 and 020) and has no TIFF. It uses the PLAN step 13 fallback: its jet PNG turned back into 0–1, "
-              "which is scaled per image, not on the °C scale. One Healthy image out of 1,842; dropping it instead is "
-              "Hafiz's call.\n")
+              "which is scaled per image, not on the °C scale. **Hafiz dropped it from v2 (Phases 3 and 4) on Dec 13**, "
+              "listed in `data/splits/v2_excluded.csv`. It is still rendered so the manifest stays complete, and it was "
+              "never part of the temperature-scale calculation.\n")
         eye = REPO_ROOT / "data" / "dmrir_eye_check.csv"
         if eye.exists():
             w("**Eye check** (BC3 PNG next to its TIFF, `docs/samples/match_dmrir/`, for Hafiz only; each patient's weakest "
@@ -225,7 +227,7 @@ def continued_section(m: pd.DataFrame) -> str:
           "beyond overall temperature.\n")
     w("### Status\n")
     done = chk is not None
-    w(("Phase 1b is complete: every image is redrawn from °C values on one fixed scale (one fallback image). " if done
+    w(("Phase 1b is complete: every image used in Phases 3 and 4 is redrawn from °C values on one fixed scale; the only fallback image is excluded from v2. " if done
        else "Phase 1b is not finished: see the sections above for what has run. ") +
       "Stopped here, before Phase 2, for Hafiz to read.\n")
     return "\n".join(L)
