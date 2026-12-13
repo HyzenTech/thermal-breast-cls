@@ -13,3 +13,4 @@ tqdm
 pytest
 kaggle
 imagehash
+datasets          # Phase 1b: DMR-IR (Hugging Face) for patients without raw .txt

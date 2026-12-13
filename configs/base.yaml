@@ -6,12 +6,20 @@ paths:
   # DMR raw temperature files on Hafiz's external drive. READ-ONLY: never write there.
   raw_root: "/path/to/DMR/raw"
   raw_txt_dir: data/raw_txt
+  # DMR-IR TIFFs (Hugging Face, no licence): local cache only, never published
+  dmrir_dir: data/dmrir
   rendered_dir: data/rendered
   manifest: data/manifest.csv
   splits_dir: data/splits
   features_dir: features
   checkpoints_dir: checkpoints
   results_dir: results
+
+# Second raw source for patients without .txt files on the drive (Phase 1b). The dataset
+# is not locked upstream, so reads are pinned to this commit.
+dmrir:
+  repo_id: SemilleroCV/DMR-IR
+  revision: 0d7d937bb4db012bffd27c26306ba1fc060d6c9d
 
 data:
   image_size: 224
