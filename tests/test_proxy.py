@@ -17,3 +17,9 @@ def test_warmer_left_side_is_positive():
     g[: int(0.45 * 480)] = 20.0                    # outside the chest band: ignored
     d, a = lr_difference(g + np.linspace(0, 0.01, 640, dtype=np.float32))
     assert 0.9 < d < 1.1 and a == abs(d)
+
+
+def test_info_temperature_parsing_accepts_comma_decimal():
+    from src.dmr_info import _temp
+    lines = ["ID: 1", "Average temp Left Breast:30,15°C", "Average temp Right Breast:31.40°C "]
+    assert _temp(lines, "left") == 30.15 and _temp(lines, "right") == 31.40

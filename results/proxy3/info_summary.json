@@ -1,0 +1,90 @@
+{
+ "notes": {
+  "files": 100,
+  "healthy_files": 3,
+  "healthy_files_identical": true,
+  "id_field_differs_from_folder": 5,
+  "dates": "none"
+ },
+ "labelled_sick_patients": {
+  "Benign": 31,
+  "Malignant": 26
+ },
+ "history_by_label": {
+  "mammography": {
+   "Benign": 24,
+   "Malignant": 21
+  },
+  "biopsy": {
+   "Benign": 20,
+   "Malignant": 21
+  },
+  "radiotherapy": {
+   "Benign": 2,
+   "Malignant": 9
+  },
+  "chemotherapy": {
+   "Benign": 0,
+   "Malignant": 5
+  },
+  "plastic surgery or prosthesis": {
+   "Benign": 1,
+   "Malignant": 8
+  },
+  "bleeding or breast fluid": {
+   "Benign": 0,
+   "Malignant": 1
+  },
+  "nipple changes": {
+   "Benign": 6,
+   "Malignant": 12
+  },
+  "breast pain": {
+   "Benign": 3,
+   "Malignant": 0
+  },
+  "wart sign": {
+   "Benign": 4,
+   "Malignant": 2
+  },
+  "hormone replacement": {
+   "Benign": 2,
+   "Malignant": 2
+  },
+  "diabetes (own)": {
+   "Benign": 4,
+   "Malignant": 1
+  },
+  "family history": {
+   "Benign": 8,
+   "Malignant": 4
+  }
+ },
+ "note_dT": {
+  "median_Benign": 1.1900000000000013,
+  "median_Malignant": 1.4899999999999967,
+  "auc_malignant": 0.6786600496277916
+ },
+ "rule_agreement_by_threshold": {
+  "0.50": 0.5964912280701754,
+  "0.75": 0.6491228070175439,
+  "1.00": 0.6842105263157895,
+  "1.25": 0.7017543859649122,
+  "1.50": 0.7719298245614035,
+  "1.75": 0.7894736842105263,
+  "2.00": 0.7719298245614035,
+  "2.25": 0.8245614035087719,
+  "2.50": 0.8070175438596491,
+  "2.75": 0.7894736842105263,
+  "3.00": 0.8070175438596491
+ },
+ "best_rule": [
+  "2.25",
+  0.8245614035087719
+ ],
+ "best_rule_with_radiotherapy": [
+  "3.00",
+  0.8421052631578947
+ ],
+ "history_flags_alone": 0.7543859649122807
+}

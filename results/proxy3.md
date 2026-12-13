@@ -75,6 +75,10 @@ Over all 57 Sick patients: patient number alone gives AUC 0.67, the left-right d
 | (300, 350] | 4 | 6 |
 | (350, 400] | 0 | 6 |
 
+## The patients' notes
+
+The `Info.txt` notes of the 57 Sick patients (counts in `docs/labelling_rule.md`) hold a medical history and breast temperatures, probably what the rule was built from (Hafiz to confirm), and no dates. Their left-right temperature difference separates the labels with AUC 0.68. "Malignant if the difference is above a threshold, or chemotherapy, plastic surgery/prosthesis or bleeding is listed" agrees with the labels for at most 82% of patients (threshold 2.25 °C, fitted here); 84% with radiotherapy added. So the labels follow the notes only in part; the rest was judgement the data does not record.
+
 ## Reading the results
 
 - **Benign vs Malignant is barely learned, and not reliably.** Across the six runs, test macro-F1 runs from 0.36 to 0.64 and the patient-level Benign vs Malignant AUC from 0.33 to 0.87, depending on the seed. B1 calls 57% of Malignant images Benign.
