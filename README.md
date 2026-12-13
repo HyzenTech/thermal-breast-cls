@@ -76,7 +76,7 @@ scripts/run_all.sh models
 scripts/run_all.sh prep
 ```
 
-- `reports` rebuilds every `results/*.md` from `results/runs.csv` and the saved predictions in about a minute; it needs `data/` in place (tested: it reproduces the committed reports exactly).
+- `reports` rebuilds every `results/*.md` from `results/runs.csv` and the saved per-image predictions in about a minute; it needs `data/` and those predictions (git-ignored) in place (tested: it reproduces the committed reports exactly).
 - `models` reruns every model (hours); new runs are appended to `runs.csv`, and the reports take the latest per model and seed. Each job runs alone under a 6 GB memory watchdog.
 - `prep` rebuilds `data/` from scratch. It needs the Kaggle CLI, my external drive with DMR's raw files (path in `configs/base.yaml`) and internet for DMR-IR; its steps were run one by one in this order, never as one batch.
 - `DRY_RUN=1 scripts/run_all.sh <stage>` lists the commands. `pytest` runs the unit tests (split, leakage, rendering, metrics).
@@ -99,5 +99,6 @@ scripts/run_all.sh prep
 ## Before publishing this repo
 
 - `git ls-files | grep -E '^(refs|data)/'` must print nothing (`refs/` holds the IEEE-copyrighted paper and the thesis).
-- `results/predictions/` and `results/period_check/*/cv.csv` list image file names and DMR patient numbers, including DMR-IR file names; `results/proxy3/lr.csv` holds per-image values from the raw DMR files; `docs/data_audit.md` names patients. DMR-IR states no licence: decide whether these files may be public, or remove them before pushing.
-- The repo is private by default; making it public is a separate decision.
+- Kept out of git on purpose (git-ignored, on my computer only): `data/` (BC3, DMR raw files, DMR-IR files, the patients' `Info.txt` notes), model checkpoints, and the per-image and per-patient result tables (`results/predictions/`, `results/period_check/*/cv.csv`, `results/proxy3/lr.csv`). The reports in `results/*.md` are built from those tables, so `scripts/run_all.sh reports` needs them in place.
+- The reports and `docs/data_audit.md` still name DMR patient numbers (as BC3's public file names do) and per-patient test predictions; DMR-IR states no licence, so check these before making the repo public.
+- The GitHub repo is private; making it public is a separate decision.

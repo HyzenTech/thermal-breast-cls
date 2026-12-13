@@ -26,3 +26,10 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 *:Zone.Identifier
+
+# Per-image and per-patient result tables (image file names incl. DMR-IR, patient numbers, raw-file values):
+# kept on Hafiz's computer only; the reports in results/*.md are built from them
+results/predictions/
+results/period_check/*/cv.csv
+results/period_check/cv.csv
+results/proxy3/lr.csv
