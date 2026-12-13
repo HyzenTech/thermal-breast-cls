@@ -150,7 +150,10 @@ def continued_section(m: pd.DataFrame) -> str:
         if eye.exists():
             w("**Eye check** (BC3 PNG next to its TIFF, `docs/samples/match_dmrir/`, for Hafiz only; each patient's weakest "
               "match):\n")
-            w(md_table(pd.read_csv(eye), index=False))
+            e = pd.read_csv(eye)
+            for c in [c for c in e.columns if "DMR-IR" in c or "dmrir" in c.lower()]:
+                e[c] = "DMR-IR frame"          # DMR-IR states no licence: its file names stay out of the report
+            w(md_table(e, index=False))
             w("\n**Verdict:** body outline, pose, the square marker and vessel patterns agree in all 5 (checked by Claude "
               "Code on Dec 13).\n")
     if "overlap_max_diff" in m.columns:
@@ -165,7 +168,7 @@ def continued_section(m: pd.DataFrame) -> str:
           f"difference anywhere is {o.overlap_max_diff.max():.4f} °C.\n")
         if same < len(o):
             bad = o[o.overlap_max_diff >= 0.005]
-            w(md_table(bad[["path", "raw_path", "dmrir_path", "overlap_max_diff", "overlap_frac_diff"]].head(15),
+            w(md_table(bad[["path", "raw_path", "overlap_max_diff", "overlap_frac_diff"]].head(15),
                        index=False) + "\n")
     w("### Two file formats, one precision\n")
     w("Drive files of patients ≤ 287 (every Healthy patient) have 2 decimals; patients ≥ 312 (Sick only) have 5. Left "
