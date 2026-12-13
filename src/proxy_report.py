@@ -60,7 +60,7 @@ def write_report(cfg) -> None:
       f"`{cfg['experiment']}`, split `{cfg['data']['split_version']}`).\n")
     w("**Benign and Malignant are proxy labels.** DMR only says Healthy or Sick; Hafiz assigned Benign or Malignant "
       "in 2024 from the left-right breast temperature difference and medical history (`docs/labelling_rule.md`, "
-      "still a draft for Hafiz to confirm). These results say how well a model reproduces that labelling, not how "
+      "checked against the thesis; no threshold was written down). These results say how well a model reproduces that labelling, not how "
       "well it diagnoses cancer.\n")
 
     w("## Data\n")
@@ -196,9 +196,12 @@ def _notes_section(w) -> None:
     best_t, best_a = s["best_rule"]
     w("## The patients' notes\n")
     w(f"The `Info.txt` notes of the {sum(s['labelled_sick_patients'].values())} Sick patients (counts in "
-      "`docs/labelling_rule.md`) hold a medical history and breast temperatures, probably what the rule was built from (Hafiz to confirm), "
+      "`docs/labelling_rule.md`) hold a medical history and breast temperatures, what the thesis's temperatures and history were taken from, "
       f"and no dates. Their left-right temperature difference separates the labels with AUC {n['auc_malignant']:.2f}. "
       "\"Malignant if the difference is above a threshold, or chemotherapy, plastic surgery/prosthesis or bleeding is "
       f"listed\" agrees with the labels for at most {best_a:.0%} of patients (threshold {best_t} °C, fitted here); "
       f"{s['best_rule_with_radiotherapy'][1]:.0%} with radiotherapy added. "
-      "So the labels follow the notes only in part; the rest was judgement the data does not record.\n")
+      "So the labels follow the notes only in part; the rest was judgement the data does not record. The thesis "
+      "gives no threshold, and the figures it cites (0.51 and 0.85 °C) agree with the labels for only "
+      f"{s['cited_cutoffs']['0.51']['agreement']:.0%} and {s['cited_cutoffs']['0.85']['agreement']:.0%} of patients "
+      f"when used as cut-offs (calling everyone Benign: {s['majority_class']:.0%}).\n")

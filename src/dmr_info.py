@@ -104,6 +104,12 @@ def summary(split_csv: Path) -> dict:
         "best_rule": max(rule.items(), key=lambda kv: kv[1]),
         "best_rule_with_radiotherapy": max(rule_r.items(), key=lambda kv: kv[1]),
         "history_flags_alone": float((flag == y).mean()),
+        # the only figures the thesis cites (Borchartt et al. 2013), tried as left-right cut-offs
+        "cited_cutoffs": {str(c): {"agreement": float(((d.dT > c) == y).mean()), "called_malignant": float((d.dT > c).mean())}
+                          for c in (0.51, 0.85)},
+        "temperature_alone_best": max(((f"{c:.2f}", float(((d.dT > c) == y).mean())) for c in np.unique(d.dT)),
+                                      key=lambda kv: kv[1]),
+        "majority_class": float(max(y.mean(), 1 - y.mean())),
     }
     path = REPO_ROOT / "results" / "proxy3" / "info_summary.json"
     path.write_text(json.dumps(out, indent=1))

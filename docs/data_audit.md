@@ -216,7 +216,7 @@ Example patients named in the thesis text (Tables 4.1 and 4.2) against their BC3
 - Why Healthy patients 272 and 276 use the non-jet palette while all other Healthy patients use jet.
 - The temperature range behind each colour image; jet and non-jet images cannot be compared as temperatures.
 - Which of the 1,400 Benign images were dropped to keep 614, and why the 724×543 images exist.
-- The proxy-label rule's exact thresholds (see `docs/labelling_rule.md`, Phase 4).
+- The proxy-label rule's threshold: none was written down in the thesis or paper (see `docs/labelling_rule.md`).
 
 ## Sample thumbnails
 

@@ -86,5 +86,20 @@
   "3.00",
   0.8421052631578947
  ],
- "history_flags_alone": 0.7543859649122807
+ "history_flags_alone": 0.7543859649122807,
+ "cited_cutoffs": {
+  "0.51": {
+   "agreement": 0.5614035087719298,
+   "called_malignant": 0.7894736842105263
+  },
+  "0.85": {
+   "agreement": 0.6140350877192983,
+   "called_malignant": 0.7368421052631579
+  }
+ },
+ "temperature_alone_best": [
+  "2.22",
+  0.6491228070175439
+ ],
+ "majority_class": 0.543859649122807
 }

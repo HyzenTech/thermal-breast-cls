@@ -406,7 +406,7 @@ def run_audit(data_root: Path, manifest_out: Path, report_out: Path, samples_dir
     w("- Why Healthy patients 272 and 276 use the non-jet palette while all other Healthy patients use jet.")
     w("- The temperature range behind each colour image; jet and non-jet images cannot be compared as temperatures.")
     w("- Which of the 1,400 Benign images were dropped to keep 614, and why the 724×543 images exist.")
-    w("- The proxy-label rule's exact thresholds (see `docs/labelling_rule.md`, Phase 4).\n")
+    w("- The proxy-label rule's threshold: none was written down in the thesis or paper (see `docs/labelling_rule.md`).\n")
     w("## Sample thumbnails\n")
     w(f"Saved to `{samples_dir.relative_to(REPO_ROOT).as_posix()}/` for Hafiz only (git-ignored): " + ", ".join(f"`{t}`" for t in thumbs) + "\n")
     report_out.parent.mkdir(parents=True, exist_ok=True)
